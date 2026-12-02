@@ -76,3 +76,42 @@ jobs:
             pe-pxa986/pe.elf
             pe-pxa986/build.log
           if-no-files-found: error
+
+  host-tests:
+    name: Host self-tests (drivers)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The drivers are split in two layers: the register layer is plain C and
+      # runs here, so a wrong register field fails in seconds instead of on a
+      # black screen. The XNU glue is not compiled: the kernel is not in this
+      # repository yet.
+      - name: UART
+        working-directory: drivers/xnu
+        run: |
+          cc -Wall -Wextra -O1 -DPXA986_SERIAL_HOST -Iuart \
+             uart/pxa986_serial.c uart/tests/pxa986_serial_test.c -o /tmp/t_uart
+          /tmp/t_uart
+
+      - name: SDHCI / eMMC
+        working-directory: drivers/xnu
+        run: |
+          cc -Wall -Wextra -O1 -DPXA986_SDHCI_HOST -Immc \
+             mmc/pxa986_sdhci.c mmc/tests/pxa986_sdhci_test.c -o /tmp/t_mmc
+          /tmp/t_mmc
+
+      - name: LCD + DSI
+        working-directory: drivers/xnu
+        run: |
+          cc -Wall -Wextra -O1 -DPXA986_LCD_HOST -Ilcd \
+             lcd/pxa986_lcd.c lcd/tests/pxa986_lcd_test.c -o /tmp/t_lcd
+          /tmp/t_lcd
+
+      - name: GPIO / I2C / BT532 touch
+        working-directory: drivers/xnu
+        run: |
+          cc -Wall -Wextra -O1 -DPXA986_GPIO_HOST -DPXA986_I2C_HOST \
+             gpio/pxa986_gpio.c i2c/pxa986_i2c.c touch/bt532.c \
+             gpio/tests/pxa986_input_test.c -o /tmp/t_input
+          /tmp/t_input
