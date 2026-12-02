@@ -38,6 +38,7 @@ static uint16_t fake_error_status;
 static uint8_t fake_data[64 * 1024];
 static uint32_t fake_data_len;
 static int fake_busy;               /* PRESENT_STATE reports CMD_INHIBIT */
+static int fake_reset_stuck;        /* the block refuses to clear its reset */
 
 void sdhci_udelay(unsigned us)
 {
@@ -97,7 +98,7 @@ void sdhci_wr8(sdhci_host_t *h, uint32_t off, uint8_t v)
     /* Software reset: the real block clears the bit by itself when it
      * accepts the reset, which is exactly what the driver polls for. Without
      * this the fake block looked like a dead controller. */
-    if (off == SDHCI_SOFTWARE_RESET && (v & RESET_ALL))
+    if (off == SDHCI_SOFTWARE_RESET && (v & RESET_ALL) && !fake_reset_stuck)
         v = 0;
     fake_regs[off] = v;
 }
@@ -106,12 +107,19 @@ void sdhci_wr16(sdhci_host_t *h, uint32_t off, uint16_t v)
 {
     (void)h;
     if (off == SDHCI_COMMAND) {
-        /* A command write is what the card sees: record it and complete it
-         * immediately, like a controller with no delay. */
+        /* A command write is what the card sees: record it, and complete it
+         * immediately (command complete, plus transfer complete for a data
+         * command) like a controller with no delay. */
         fake_cmd_index = (uint8_t)((v >> 8) & 0x3Fu);
         fake_cmd_flags = (uint16_t)(v & 0x00FFu);
-        fake_normal_status = INT_CMD_COMPLETE;
-        fake_error_status = 0;
+        /* A status a test has already planted (an error, or silence for the
+         * timeout case) is left alone: overwriting it here is what made the
+         * error and timeout tests pass on nothing. */
+        if (!fake_normal_status && !fake_error_status && !fake_busy) {
+            fake_normal_status = INT_CMD_COMPLETE;
+            if (v & CMD_DATA_PRESENT)
+                fake_normal_status |= INT_TRANSFER_COMPLETE;
+        }
         return;
     }
     if (off == SDHCI_NORMAL_INT_STATUS) {
@@ -161,6 +169,7 @@ static void fake_reset_regs(void)
     fake_error_status = 0;
     fake_data_len = 0;
     fake_busy = 0;
+    fake_reset_stuck = 0;
 }
 
 static sdhci_host_t make_host(void)
@@ -200,8 +209,9 @@ int main(void)
     fake_reset_regs();
     h = make_host();
     expect(sdhci_reset(&h) == 0, "reset succeeds when the bit clears");
-    fake_regs[SDHCI_SOFTWARE_RESET] = RESET_ALL;   /* stuck */
+    fake_reset_stuck = 1;                          /* the block never answers */
     expect(sdhci_reset(&h) == -1, "reset fails when the block never answers");
+    fake_reset_stuck = 0;
 
     /* --- clock -------------------------------------------------------- */
     fake_reset_regs();
@@ -242,8 +252,10 @@ int main(void)
     memset(&cmd, 0, sizeof(cmd));
     cmd.index = 13;
     cmd.flags = CMD_RESP_48;
-    fake_normal_status = INT_ERR_INTERRUPT;
+    /* The status is set before the command is written; the fake block must
+     * not overwrite it, or it would erase the very error being tested. */
     fake_error_status = EINT_CMD_TIMEOUT;
+    fake_normal_status = INT_ERR_INTERRUPT;
     expect(sdhci_send_command(&h, &cmd, 1000u) == -1, "a command error is a failure");
     expect(h.last_error == EINT_CMD_TIMEOUT, "the error code is kept");
 
