@@ -39,6 +39,7 @@ static uint8_t fake_data[64 * 1024];
 static uint32_t fake_data_len;
 static int fake_busy;               /* PRESENT_STATE reports CMD_INHIBIT */
 static int fake_reset_stuck;        /* the block refuses to clear its reset */
+static int fake_plant_error;        /* the next command fails, like a card that NAKs */
 
 void sdhci_udelay(unsigned us)
 {
@@ -120,6 +121,14 @@ void sdhci_wr16(sdhci_host_t *h, uint32_t off, uint16_t v)
             if (v & CMD_DATA_PRESENT)
                 fake_normal_status |= INT_TRANSFER_COMPLETE;
         }
+        /* The driver clears the interrupt status before it writes the
+         * command, so an error planted earlier is gone by now: it has to be
+         * raised when the command is taken, as a card NAK would. */
+        if (fake_plant_error) {
+            fake_normal_status |= INT_ERR_INTERRUPT;
+            fake_error_status = EINT_CMD_TIMEOUT;
+            fake_plant_error = 0;
+        }
         return;
     }
     if (off == SDHCI_NORMAL_INT_STATUS) {
@@ -170,6 +179,7 @@ static void fake_reset_regs(void)
     fake_data_len = 0;
     fake_busy = 0;
     fake_reset_stuck = 0;
+    fake_plant_error = 0;
 }
 
 static sdhci_host_t make_host(void)
@@ -252,10 +262,7 @@ int main(void)
     memset(&cmd, 0, sizeof(cmd));
     cmd.index = 13;
     cmd.flags = CMD_RESP_48;
-    /* The status is set before the command is written; the fake block must
-     * not overwrite it, or it would erase the very error being tested. */
-    fake_error_status = EINT_CMD_TIMEOUT;
-    fake_normal_status = INT_ERR_INTERRUPT;
+    fake_plant_error = 1;               /* this command will fail */
     expect(sdhci_send_command(&h, &cmd, 1000u) == -1, "a command error is a failure");
     expect(h.last_error == EINT_CMD_TIMEOUT, "the error code is kept");
 
