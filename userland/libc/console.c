@@ -160,6 +160,7 @@ long console_write(const char *buf, unsigned long len, uint32_t fg,
                    uint32_t bg, uint32_t scale)
 {
     unsigned long i;
+    (void)bg;                   /* the background is whatever is already there */
     if (scale == 0)
         scale = 2;
 

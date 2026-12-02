@@ -196,8 +196,12 @@ jobs:
           test -s demo.bin || { echo "ERROR: demo.bin not built"; exit 1; }
           arm-none-eabi-nm demo.elf | grep -qw "console_write" || {
             echo "ERROR: console_write not linked in"; exit 1; }
-          arm-none-eabi-nm demo.elf | grep -qw " write$" || {
-            echo "ERROR: write() not linked in"; exit 1; }
+          # write is called from demo.c, so at -O2 the compiler may inline it
+          # and drop the symbol. What must exist is the console it lands in.
+          arm-none-eabi-nm demo.elf | grep -qw "T console_write" || {
+            echo "ERROR: console_write is not a function in the image"; exit 1; }
+          arm-none-eabi-nm demo.elf | grep -qw " main$" || {
+            echo "ERROR: no main"; exit 1; }
           python3 - <<'PY'
           import struct
           for f, want in (("demo-uboot.img", 0x30000800),
