@@ -57,6 +57,7 @@ pe_vectors:
  *
  * To reach it, the reset vector below jumps to _start. */
     .align 2
+    .global _start
 _start:
 reset_vector:
     /* Entry point: MMU off, VBAR still unknown.

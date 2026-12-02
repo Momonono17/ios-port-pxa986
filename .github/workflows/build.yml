@@ -72,7 +72,20 @@ jobs:
         run: |
           cd pe-pxa986
           # No ramdisk yet: the platform expert is the whole kernel for now.
-          python3 ../tools/make_bootimg.py --kernel pe.bin \
+          # --second: the same entry code, linked at 0x10000000 (the
+          # .altboot section in pe.ld). A bootloader that loads the kernel at
+          # the start of DRAM instead of 0x10008000 finds the vectors and the
+          # entry point there too.
+          arm-none-eabi-objcopy -O binary --only-section=.altboot pe.elf altboot.bin
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, "../tools")
+          import make_bootimg as m
+          d = open("altboot.bin", "rb").read()
+          assert d[0:4] == b"\x06\x00\x00\xea", d[0:4].hex()
+          print("altboot: %d bytes, starts with the reset vector" % len(d))
+          PY
+          python3 ../tools/make_bootimg.py --kernel pe.bin --second altboot.bin \
             --cmdline "console=ttyS2,115200 androidboot.hardware=pxa986" \
             --out boot.img --check
           python3 - <<'PY'

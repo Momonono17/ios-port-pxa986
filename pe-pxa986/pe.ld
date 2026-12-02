@@ -8,7 +8,13 @@
  *   .bss             stacks and globals, zeroed by _start (boot/start.S)
  *
  * ENTRY(_start) is the kernel entry point, not offset 0: the vectors and the
- * entry are two different things in an ARM kernel image. */
+ * entry are two different things in an ARM kernel image.
+ *
+ * A second copy of the first page is also emitted at 0x10000000 (see the
+ * .altboot section below). It costs 4 KiB and covers the case where this
+ * bootloader loads the kernel at the start of DRAM rather than at
+ * 0x10008000: without it, the CPU executes whatever byte 0 is, which is
+ * indistinguishable from a bootloader that refused the kernel. */
 ENTRY(_start)
 SECTIONS
 {
@@ -30,6 +36,19 @@ SECTIONS
         *(COMMON)
         . = ALIGN(8);
         __bss_end = .;
+    }
+
+    /* A relocatable duplicate of the first page, placed at 0x10000000.
+     * tools/make_bootimg.py puts it in the image as `second`; it is identical
+     * code, so whichever address the bootloader used, the vectors and the
+     * entry point are there. The page is copied verbatim, which is sound
+     * because the code in it uses only PC-relative branches and absolute
+     * loads, never a PC-relative address of a data object. */
+    .altboot 0x10000000 : AT(LOADADDR(.bss) + SIZEOF(.bss)) {
+        __altboot_start = .;
+        KEEP(*(.text.pe_vectors))
+        KEEP(*(.text.pe_start))
+        __altboot_end = .;
     }
 
     /DISCARD/ : { *(.ARM.exidx*) *(.ARM.attributes) *(.comment) }
