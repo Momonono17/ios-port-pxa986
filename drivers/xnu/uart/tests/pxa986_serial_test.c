@@ -61,15 +61,15 @@ static void expect(int cond, const char *what)
 int main(void)
 {
     pxa_uart_t u;
-    char c;
+    unsigned char c;
 
     memset(fake_regs, 0, sizeof(fake_regs));
     fake_rx_n = (int)strlen(fake_rx);
 
     expect(pxa_uart_hw_init(&u, 0, 115200, 14745600u) == 0, "init on a ready UART");
     expect(u.divisor == 8u, "divisor 115200 @ 14.7456 MHz = 8");
-    expect(pxa_uart_hw_putc(&u, 'A') == 0 && fake_tx_n == 1 && fake_tx[0] == 'A',
-           "putc sends one byte");
+    expect(pxa_uart_hw_putc(&u, 'A') == 0, "putc succeeds");
+    expect(fake_tx_n == 1 && fake_tx[0] == 'A', "putc wrote one byte to THR");
     expect(pxa_uart_hw_getc(&u) == (int)'o', "getc reads the first input byte");
     expect(pxa_uart_hw_ack(&u) == 0, "ack says 'not ours' when IIR reports no interrupt");
     fake_iir = 0x04u;               /* receive data available */
