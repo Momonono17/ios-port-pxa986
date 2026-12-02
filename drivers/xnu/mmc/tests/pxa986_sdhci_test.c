@@ -37,6 +37,7 @@ static uint16_t fake_normal_status;
 static uint16_t fake_error_status;
 static uint8_t fake_data[64 * 1024];
 static uint32_t fake_data_len;
+static int fake_busy;               /* PRESENT_STATE reports CMD_INHIBIT */
 
 void sdhci_udelay(unsigned us)
 {
@@ -66,7 +67,10 @@ uint32_t sdhci_rd32(sdhci_host_t *h, uint32_t off)
 {
     (void)h;
     if (off == SDHCI_PRESENT_STATE)
-        return PS_CARD_INSERTED | PS_BUFFER_READ_ENABLE | PS_BUFFER_WRITE_ENABLE;
+        /* Ready to take a command unless a test says otherwise: a real block
+         * clears CMD_INHIBIT as soon as the command has been accepted. */
+        return (fake_busy ? PS_CMD_INHIBIT : 0u) |
+               PS_CARD_INSERTED | PS_BUFFER_READ_ENABLE | PS_BUFFER_WRITE_ENABLE;
     if (off == SDHCI_RESPONSE)
         return fake_response[0];
     if (off == SDHCI_RESPONSE + 4)
@@ -90,6 +94,11 @@ uint32_t sdhci_rd32(sdhci_host_t *h, uint32_t off)
 void sdhci_wr8(sdhci_host_t *h, uint32_t off, uint8_t v)
 {
     (void)h;
+    /* Software reset: the real block clears the bit by itself when it
+     * accepts the reset, which is exactly what the driver polls for. Without
+     * this the fake block looked like a dead controller. */
+    if (off == SDHCI_SOFTWARE_RESET && (v & RESET_ALL))
+        v = 0;
     fake_regs[off] = v;
 }
 
@@ -151,6 +160,7 @@ static void fake_reset_regs(void)
     fake_normal_status = 0;
     fake_error_status = 0;
     fake_data_len = 0;
+    fake_busy = 0;
 }
 
 static sdhci_host_t make_host(void)
@@ -239,7 +249,11 @@ int main(void)
 
     fake_reset_regs();
     h = make_host();
+    /* The block never reports completion: the driver must give up, not
+     * return the zeroed response as if the command had worked. */
+    fake_busy = 1;
     expect(sdhci_send_command(&h, &cmd, 50u) == -1, "no interrupt is a timeout, not a success");
+    fake_busy = 0;
 
     /* --- transfer setup ----------------------------------------------- */
     fake_reset_regs();
