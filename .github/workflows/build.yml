@@ -19,21 +19,45 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  # Static checks need nothing but python: they run first and alone, so a
+  # mistake in a driver is reported in seconds instead of after a toolchain
+  # install that can queue for twenty minutes on a busy runner.
+  static:
+    name: Static checks
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 tools/check_pe.py
+          python3 tools/check_start_s.py
+
+  build:
+    needs: static
+    runs-on: ubuntu-latest
+    # A stuck package install must not hold the queue: nothing here needs more
+    # than a few minutes, and failing loudly beats waiting silently.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
+      # The toolchain comes from a release tarball, not from apt: apt-get
+      # update on a busy runner is what stalled this job for 18 minutes.
+      # Pinned, so the same compiler builds the same bytes every time.
       - name: Install ARM GNU toolchain
+        env:
+          TOOLCHAIN: gcc-arm-none-eabi-10.3-2021.10
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi
-          arm-none-eabi-gcc --version
-
-      - name: Static checks
+          set -e
+          URL="https://developer.arm.com/-/media/Files/downloads/gnu-rm/10.3-2021.10/${TOOLCHAIN}-x86_64-linux.tar.bz2"
+          echo "downloading $TOOLCHAIN"
+          curl -fL --retry 3 --retry-delay 2 --connect-timeout 15 -o tc.tar.bz2 "$URL"
+          mkdir -p "$HOME/tc"
+          tar -xjf tc.tar.bz2 -C "$HOME/tc"
+          echo "$HOME/tc/${TOOLCHAIN}/bin" >> "$GITHUB_PATH"
+      - name: Check the toolchain
         run: |
-          python3 tools/check_pe.py
-          python3 tools/check_start_s.py
+          arm-none-eabi-gcc --version | head -1
 
       - name: Build pe.bin
         run: |
