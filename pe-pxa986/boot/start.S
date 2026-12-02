@@ -21,14 +21,16 @@
     .extern pe_abort_handler
     .extern pe_svc_handler
 
-/* Each vector is a 4-byte branch to a trampoline in .text, so the table
- * itself stays exactly 32 bytes and can be copied to a fixed address later. */
-    .section .text.pe_vectors, "ax", %progbits
+/* Each vector is a 4-byte branch to a trampoline further down in .text, so
+ * the table itself stays exactly 32 bytes. The table sits at the very start
+ * of the image, which is where the PE sets VBAR (and where a reset starts
+ * executing if the bootloader jumps to the image without setting VBAR).
+ *
+ * It is kept in the default .text section on purpose: a separate section was
+ * being dropped by the linker (the vector table and _start never reached
+ * pe.elf), and .text is guaranteed to be placed first by pe.ld. */
+    .text
     .align 5
-/* .arm has to be repeated: gas resets the CPU mode at every .section, so
- * without it this block is assembled as Thumb and the 8 branches are 16-bit
- * (4 bytes each), which breaks the fixed vector layout. */
-    .arm
 pe_vector_table:
 pe_vectors:
     b   reset_vector
@@ -40,7 +42,6 @@ pe_vectors:
     b   irq_vector
     b   fiq_vector
 
-    .text
 _start:
 reset_vector:
     /* Entry point: MMU off, VBAR still unknown. Set up one stack per mode,

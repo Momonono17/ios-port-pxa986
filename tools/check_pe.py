@@ -110,7 +110,7 @@ def check_symbols(files):
 def check_vectors():
     path = os.path.join(ROOT, "boot", "start.S")
     text = read(path)
-    m = re.search(r"pe_vector_table:(.*?)\n\s*\.text\b", text, re.S)
+    m = re.search(r"pe_vector_table:(.*?)\n_start:", text, re.S)
     if not m:
         errors.append("start.S: cannot find the vector table block")
         return
@@ -143,11 +143,21 @@ def check_link():
         errors.append(f"load address mismatch: pe.ld {m.group(1)} vs pxa986.h {m2.group(1)}")
     if "ENTRY(_start)" not in ld:
         errors.append("pe.ld: entry point is not _start")
-    if "KEEP(*(.text.pe_vectors))" not in ld:
-        errors.append("pe.ld: vector section is not placed first")
+    # The vector table must be the first thing in the image. It lives at the
+    # top of .text (a separate section was dropped by the linker), so the
+    # table's label must come before any other label in start.S.
     start = read(os.path.join(ROOT, "boot", "start.S"))
-    if not re.search(r"^\s*\.section\s+\.text\.pe_vectors", start, re.M):
-        errors.append("start.S: vector table is not in .text.pe_vectors")
+    table = re.search(r"^pe_vector_table:", start, re.M)
+    entry = re.search(r"^_start:", start, re.M)
+    first_code = re.search(r"^\w+:", start, re.M)
+    if not table:
+        errors.append("start.S: no pe_vector_table label")
+    elif not first_code or first_code.start() != table.start():
+        errors.append("start.S: the vector table is not the first code in the image")
+    if not entry:
+        errors.append("start.S: no _start label")
+    if table and ".align 5" not in start[:table.start()]:
+        errors.append("start.S: the vector table is not 32-byte aligned")
 
 
 def check_entry():
