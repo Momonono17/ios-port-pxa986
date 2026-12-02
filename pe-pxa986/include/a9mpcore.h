@@ -3,6 +3,7 @@
 #define PXA986_A9MPCORE_H
 
 #include "types.h"
+#include "pxa986.h"
 
 #define A9_SCU_CTRL       0x00u
 #define A9_SCU_CONFIG     0x04u

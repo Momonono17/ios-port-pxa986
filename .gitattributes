@@ -1,0 +1,6 @@
+# Keep the sources in LF so the ARM toolchain and make see the same bytes on
+# every machine (this repository is edited from Windows too).
+* text=auto eol=lf
+*.bin binary
+*.o binary
+*.elf binary

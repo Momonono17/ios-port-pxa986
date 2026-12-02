@@ -47,7 +47,8 @@ void a9_ptimer_stop(uintptr_t periphbase)
 
 int a9_ptimer_expired(uintptr_t periphbase)
 {
-    return (io_read32_offset(periphbase + 0x0600u, A9_TIMER_ISR) & A9_TIMER_ISR_EVENT) != 0;
+    return (io_read32_offset(periphbase + 0x0600u, A9_TIMER_ISR) &
+            A9_TIMER_ISR_EVENT) != 0;
 }
 
 void a9_ptimer_clear(uintptr_t periphbase)

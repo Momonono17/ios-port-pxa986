@@ -1,0 +1,57 @@
+name: build
+
+# Builds the PXA986 platform expert with the ARM GNU toolchain, on GitHub's
+# runner (not on the developer's machine) and on a push to any branch that
+# touches the PE. The raw image is uploaded as an artifact.
+#
+# Nothing here is uploaded anywhere else: no release, no package.
+
+on:
+  push:
+    paths:
+      - 'pe-pxa986/**'
+      - 'tools/**'
+      - '.github/workflows/build.yml'
+  pull_request:
+    paths:
+      - 'pe-pxa986/**'
+      - 'tools/**'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ARM GNU toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi
+          arm-none-eabi-gcc --version
+
+      - name: Static checks
+        run: python3 tools/check_pe.py
+
+      - name: Build pe.bin
+        run: |
+          cd pe-pxa986
+          make CROSS=arm-none-eabi- 2>&1 | tee build.log
+          test -s pe.bin
+
+      - name: Show image size and entry point
+        run: |
+          cd pe-pxa986
+          arm-none-eabi-size pe.elf
+          arm-none-eabi-readelf -h pe.elf | grep -E 'Entry|Machine|Flags'
+          ls -l pe.bin
+
+      - name: Upload pe.bin
+        uses: actions/upload-artifact@v4
+        with:
+          name: pe-pxa986-${{ github.sha }}
+          path: |
+            pe-pxa986/pe.bin
+            pe-pxa986/pe.elf
+            pe-pxa986/build.log
+          if-no-files-found: error

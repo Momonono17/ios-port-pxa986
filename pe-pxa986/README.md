@@ -6,8 +6,10 @@ hooks XNU expects from a new platform. Nothing here comes from an Apple
 platform: the PXA986 has no Apple peripherals, so everything is written from
 the SoC side.
 
-Status: **written, not built and not run.** There is no ARM cross compiler on
-the development machine yet, and nothing has been tried on the tablet.
+Status: **written, built on GitHub only, not run.** The image is compiled by
+the `build` GitHub Actions workflow (ARM GNU toolchain on the runner), because
+nothing is installed on the development machine. Nothing has been tried on the
+tablet.
 
 ## Layout
 
@@ -60,6 +62,12 @@ the development machine yet, and nothing has been tried on the tablet.
 
 ## Build
 
+On GitHub: the `build` workflow (`.github/workflows/build.yml`) runs on every
+push touching `pe-pxa986/` and uploads `pe.bin`, `pe.elf` and the build log as
+artifacts of the run.
+
+Locally, with an ARM GNU toolchain on `PATH`:
+
     make CROSS=arm-none-eabi-
 
 produces `pe.bin`, a raw image to be loaded at `0x10008000`.
@@ -68,10 +76,11 @@ produces `pe.bin`, a raw image to be loaded at `0x10008000`.
 
     python tools/check_pe.py
 
-No cross compiler is installed on this machine, so `tools/check_pe.py`
-performs the checks that would otherwise only show up as a silent hang:
-vector table shape and alignment, includes, cross-file symbols, link address
-against `pxa986.h`, and stack symbols. It currently reports 0 errors.
+`tools/check_pe.py` performs the checks that would otherwise only show up as
+a silent hang on the tablet: vector table shape and alignment, includes,
+cross-file symbols, link address against `pxa986.h`, and stack symbols. It
+currently reports 0 errors. The workflow runs it before the build, so a
+structural mistake fails before the compiler is even called.
 
 ## What must be answered on hardware before going further
 

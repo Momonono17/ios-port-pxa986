@@ -22,13 +22,35 @@ OBJS := boot/start.o \
         drivers/uart.o drivers/a9mpcore.o drivers/gic.o drivers/icu.o \
         pe_main.o
 
+# objects keep the path of their source: boot/, lib/ and drivers/
+
 all: pe.bin
 	@$(SIZE) pe.elf
 
-%.o: %.c
+# Explicit rules: this make refuses two pattern rules whose stem is the same
+# file name (start.o from start.c and from start.S), so each source is named.
+boot/start.o: boot/start.S
 	$(CC) $(CFLAGS) -c $< -o $@
 
-%.o: %.S
+lib/io.o: lib/io.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+lib/console.o: lib/console.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+drivers/uart.o: drivers/uart.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+drivers/a9mpcore.o: drivers/a9mpcore.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+drivers/gic.o: drivers/gic.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+drivers/icu.o: drivers/icu.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+pe_main.o: pe_main.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 pe.elf: $(OBJS) pe.ld
