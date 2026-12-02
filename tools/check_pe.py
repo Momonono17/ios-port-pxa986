@@ -50,7 +50,13 @@ def check_includes(files):
             continue
         text = read(path)
         for inc in re.findall(r'#include\s+"([^"]+)"', text):
-            if not os.path.exists(os.path.join(ROOT, "include", inc)):
+            # A quoted include is resolved next to the file that writes it,
+            # then in include/: fb-test/fb.c includes its own fbdraw.h.
+            here = os.path.dirname(path)
+            if (os.path.exists(os.path.join(here, inc))
+                    or os.path.exists(os.path.join(ROOT, "include", inc))):
+                continue
+            else:
                 errors.append(f"{os.path.relpath(path, ROOT)}: missing include {inc}")
 
 
