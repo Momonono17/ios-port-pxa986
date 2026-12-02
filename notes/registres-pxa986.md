@@ -41,3 +41,12 @@ Display and storage (from `arch/arm/mach-mmp/pxa988.c`, `eden.c`, and the PMU re
 - SDHCI / MMC controller 2: 0xd4281000 (size 0x120)
 
 Note: the MMC mapping differs between the PXA988 file (sdh1 at 0xd4280000) and the Eden file (sdh0 at 0xd4280000). Both start at 0xd4280000, so the base is the same, but the controller numbering is not. Confirm on the tablette which controller is the eMMC and which is the SD slot.
+
+## UART (debug serial)
+
+Candidates from the T110 kernel sources (`arch/arm/mach-mmp/pxa988.c` is the closest SoC match):
+- UART1: base 0xd4017000, size 0x30, IRQ 21 (pxa988.c line 1226)
+- UART2: base 0xd4018000, size 0x30, IRQ 23 (pxa988.c line 1227)
+- Other files list 0xd4026000 (UART3, pxa168.c) and 0xd4016000 (UART4, mmp2.c).
+
+Status: to verify on device. Confirm which UART is wired to the debug pads on the Tab 3 Lite before writing any code. Confirm IRQ numbers against the interrupt controller at 0xd4282000.
