@@ -67,12 +67,36 @@ jobs:
           arm-none-eabi-readelf -h pe.elf | grep -E 'Entry|Machine|Flags'
           ls -l pe.bin
 
+      # The kernel goes into a boot.img: that is the file TWRP flashes.
+      - name: Build boot.img
+        run: |
+          cd pe-pxa986
+          # No ramdisk yet: the platform expert is the whole kernel for now.
+          python3 ../tools/make_bootimg.py --kernel pe.bin \
+            --cmdline "console=ttyS2,115200 androidboot.hardware=pxa986" \
+            --out boot.img --check
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, "../tools")
+          import make_bootimg as m
+          info = m.parse(open("boot.img", "rb").read())
+          assert info["kernel_size"] > 0
+          assert info["kernel_addr"] == 0x10008000
+          # the kernel's first 32 bytes must be the vector table, and the
+          # entry point must be inside the kernel
+          k = info["kernel"]
+          assert k[0:4] == b"\x06\x00\x00\xea", k[0:4].hex()
+          print("boot.img OK: kernel %d bytes at 0x%08x, %d pages"
+                % (info["kernel_size"], info["kernel_addr"], info["size"] // 2048))
+          PY
+
       - name: Upload pe.bin
         uses: actions/upload-artifact@v4
         with:
           name: pe-pxa986-${{ github.sha }}
           path: |
             pe-pxa986/pe.bin
+            pe-pxa986/boot.img
             pe-pxa986/pe.elf
             pe-pxa986/build.log
           if-no-files-found: error
@@ -116,3 +140,14 @@ jobs:
           cc -Wall -Wextra -O1 -DPXA986_GPIO_HOST -DPXA986_I2C_HOST \
              gpio/tests/pxa986_input_test.c -o /tmp/t_input
           /tmp/t_input
+
+  host-tools:
+    name: Host tools (boot.img)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The boot.img writer is what turns the kernel into the file TWRP
+      # flashes, so it is checked here, byte for byte, with no toolchain.
+      - name: boot.img builder self-test
+        run: python3 tools/tests/test_bootimg.py

@@ -1,7 +1,12 @@
 /* ARM Cortex-A9 boot and exception vectors for the PXA986 platform expert.
- * The image is loaded and entered at PXA_DRAM_PE_LOAD with the MMU off, so
- * the vectors are placed at the very start of the image and VBAR is pointed
- * at them as soon as possible. */
+ *
+ * Layout of the image, which is what makes it flashable as a kernel:
+ *   offset 0    the 8 ARM exception vectors (32 bytes)
+ *   after them  _start, the kernel entry point the bootloader jumps to
+ *
+ * The kernel goes into a boot.img at 0x10008000 with the MMU off; the
+ * bootloader jumps to the load address, which is why _start is reachable from
+ * the reset vector and the vectors stay at the start. */
     .syntax unified
     .arm
     .text
@@ -17,6 +22,8 @@
     .extern pe_undefined_handler
     .extern pe_abort_handler
     .extern pe_svc_handler
+    .extern __bss_start
+    .extern __bss_end
 
 /* Each vector is a 4-byte branch to a trampoline further down in .text, so
  * the table itself stays exactly 32 bytes. The table sits at the very start
@@ -42,6 +49,13 @@ pe_vectors:
     b   irq_vector
     b   fiq_vector
 
+/* _start is the kernel's entry point (zImage/Image convention), so it must
+ * NOT be at the image start: Android's bootloader, and a boot.img header,
+ * expect the first 32 bytes to be the vector table, and putting _start there
+ * would also shift every vector by 4 bytes.
+ *
+ * To reach it, the reset vector below jumps to _start. */
+    .align 2
 _start:
 reset_vector:
     /* Entry point: MMU off, VBAR still unknown. Set up one stack per mode,
@@ -58,6 +72,23 @@ reset_vector:
     ldr     sp, =pe_und_stack_top
     cps     #0x13                   /* SVC */
     ldr     sp, =pe_svc_stack_top
+
+    /* The bootloader may leave the CPU in whatever state Android left it:
+     * no caches, no MMU, no FPU, no alignment fixups. Do not rely on that. */
+    mov     r0, #0
+    mcr     p15, 0, r0, c1, c0, 0   /* SCTLR: MMU, caches and branches off */
+    mcr     p15, 0, r0, c7, c5, 0   /* invalidate I-cache */
+    mcr     p15, 0, r0, c8, c7, 0   /* invalidate TLBs */
+    dsb
+    isb
+
+    ldr     r0, =__bss_start
+    ldr     r1, =__bss_end
+    mov     r2, #0
+1:  cmp     r0, r1
+    strlo   r2, [r0], #4
+    blo     1b
+
     cpsie   i
     ldr     r0, =pe_main
     mov     lr, pc
