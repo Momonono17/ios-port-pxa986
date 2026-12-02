@@ -10,11 +10,11 @@
  * ENTRY(_start) is the kernel entry point, not offset 0: the vectors and the
  * entry are two different things in an ARM kernel image.
  *
- * A second copy of the first page is also emitted at 0x10000000 (see the
- * .altboot section below). It costs 4 KiB and covers the case where this
- * bootloader loads the kernel at the start of DRAM rather than at
- * 0x10008000: without it, the CPU executes whatever byte 0 is, which is
- * indistinguishable from a bootloader that refused the kernel. */
+ * The image is linked at 0x10008000. If this bootloader loads it at the start
+ * of DRAM instead, the CPU executes whatever byte 0 is -- which looks exactly
+ * like a bootloader refusing the kernel. tools/make_bootimg.py therefore also
+ * copies the first 4 KiB of the kernel to 0x10000000, as the image's
+ * `second`: same code, other address. */
 ENTRY(_start)
 SECTIONS
 {
@@ -38,23 +38,11 @@ SECTIONS
         __bss_end = .;
     }
 
-    /* A relocatable duplicate of the first page, placed at 0x10000000.
-     * tools/make_bootimg.py puts it in the image as `second`; it is identical
-     * code, so whichever address the bootloader used, the vectors and the
-     * entry point are there. The page is copied verbatim, which is sound
-     * because the code in it uses only PC-relative branches and absolute
-     * loads, never a PC-relative address of a data object. */
-    .altboot 0x10000000 : AT(LOADADDR(.bss) + SIZEOF(.bss)) {
-        /* Two separate INPUT_SECTION specs on purpose: in one KEEP() the
-         * linker places the listed sections in the order it meets them in the
-         * objects, which put _start before the vector table. Here the order
-         * is the one written. */
-        KEEP(*(.text.pe_vectors))
-        . = ALIGN(4);
-        KEEP(*(.text.pe_start))
-        __altboot_start = ADDR(.altboot);
-        __altboot_end = .;
-    }
+    /* A duplicate of the entry page, placed at 0x10000000. It is NOT in the
+     * binary: tools/make_bootimg.py builds it from the first 4 KiB of the
+     * kernel image, so there is exactly one copy of the code in the source
+     * and in the flash layout. Keeping it in the binary instead would shift
+     * every following byte by a page and force the PE to run from an offset. */
 
     /DISCARD/ : { *(.ARM.exidx*) *(.ARM.attributes) *(.comment) }
 }

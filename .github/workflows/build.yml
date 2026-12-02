@@ -72,19 +72,12 @@ jobs:
         run: |
           cd pe-pxa986
           # No ramdisk yet: the platform expert is the whole kernel for now.
-          # --second: the same entry code, linked at 0x10000000 (the
-          # .altboot section in pe.ld). A bootloader that loads the kernel at
-          # the start of DRAM instead of 0x10008000 finds the vectors and the
-          # entry point there too.
-          arm-none-eabi-objcopy -O binary --only-section=.altboot pe.elf altboot.bin
+          # --second: a copy of the entry page, placed at 0x10000000. A
+          # bootloader that loads the kernel at the start of DRAM instead of
+          # 0x10008000 finds the vectors and the entry point there too.
+          head -c 4096 pe.bin > altboot.bin
           python3 - <<'PY'
-          import sys
-          sys.path.insert(0, "../tools")
-          import make_bootimg as m
           d = open("altboot.bin", "rb").read()
-          # A binary dump is placed at its section's LMA, so the page starts
-          # with the vector table; the reset vector is the first word.
-          assert len(d) > 32, len(d)
           assert d[0:4] == b"\x06\x00\x00\xea", d[0:4].hex()
           print("altboot: %d bytes, starts with the reset vector" % len(d))
           PY
