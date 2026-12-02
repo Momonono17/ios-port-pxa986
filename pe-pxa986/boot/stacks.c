@@ -26,6 +26,10 @@
  *
  * tools/check_pe.py checks the linked image: the five tops must be 8-byte
  * aligned, in .bss, and in ascending address order. */
+/* What the bootloader left in r2 (the ATAG pointer), saved by start.S before
+ * anything else ran. 0 when the bootloader passes nothing. */
+u32 pe_boot_r2;
+
 u8 pe_svc_stack[SVC_STACK_SIZE] __attribute__((aligned(8)));
 u8 pe_svc_stack_top[0];
 

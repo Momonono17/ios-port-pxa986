@@ -22,8 +22,10 @@
 #include "gic.h"
 #include "icu.h"
 #include "lcd.h"
+#include "samsung.h"
 
 extern void pe_vectors(void);
+extern u32 pe_boot_r2;      /* what the bootloader left in r2, saved by start.S */
 extern void pe_usleep_loops(u32 loops);
 
 /* UART baud and clock are not known yet. 57600 with a 14.7456 MHz UART clock
@@ -93,6 +95,32 @@ static void bring_up_display(void)
         console_printf("lcd: pitch did not stick (read back %x, wrote %u)\n",
                        io_read32_offset(PXA_LCD_BASE, 0x24u), lcd_pitch());
     console_puts("lcd: panel left off\n");
+}
+
+/* What the SM-T110 bootloader handed over. A Samsung logo followed by a
+ * reset means the bootloader did not consider the kernel up; the two things
+ * it looks for are the ATAG list and the second stage it loaded at
+ * 0x10F00000. Report both, and call the second stage when it is there. */
+static void boot_handover(void)
+{
+    samsung_boot_info_t info;
+
+    console_printf("boot: r2=%x\n", pe_boot_r2);
+    samsung_set_tags(pe_boot_r2);
+
+    if (samsung_check_tags(&info))
+        console_printf("boot: atags ok, mem %x+%x serial %x\n",
+                       info.mem_start, info.mem_size, info.serial);
+    else
+        console_puts("boot: no atag list\n");
+
+    if (samsung_second_stage_present()) {
+        console_puts("boot: second stage at 0x10F00000, calling it\n");
+        if (samsung_run_second_stage(pe_boot_r2) == 0)
+            console_puts("boot: second stage returned\n");
+    } else {
+        console_puts("boot: no second stage at 0x10F00000\n");
+    }
 }
 
 static void probe_soc(void)
@@ -198,9 +226,11 @@ void pe_main(void)
 
     set_vbar();
 
+    /* First, before anything can hang: what did the bootloader hand over? */
     uart_base = probe_console_uart();
     console_early(uart_base);
     console_puts("\n\nPXA986 platform expert\n");
+    boot_handover();
 
     console_init(uart_base, PE_UART_BAUD, PE_UART_CLOCK);
     console_printf("console: uart @%x baud %u clk %u divisor %u\n",

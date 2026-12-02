@@ -86,9 +86,15 @@ def check_symbols(files):
                 defined.setdefault(m.group(1), rel)
             for m in re.finditer(r"^\s*\.global\s+(\w+)", text, re.M):
                 defined.setdefault(m.group(1), rel)
+            # a function-pointer cast is not a call: "((second_fn)0x10F00000)(x)"
+            # a function-pointer type is not a call either: "void (*fn)(u32);"
+            text_nofp = re.sub(r"\btypedef\b[^;]*;", " ", text)
+            text_nofp = re.sub(r"\(\s*\*\s*\w+\s*\)\s*\(", " ", text_nofp)
+            for _ in range(4):
+                text_nofp = re.sub(r"\(\s*\(?\s*\w+\s*\)\s*[^()]*\)\s*\(", " ", text_nofp)
             # a call, not a string or a number: "lcd: no answer at 0xD420B000"
             # must not be read as a symbol named 0xD420B000.
-            for m in re.finditer(r"\b(\w+)\s*\(", strip_strings(text)):
+            for m in re.finditer(r"\b(\w+)\s*\(", strip_strings(text_nofp)):
                 used.setdefault(m.group(1), set()).add(rel)
         if path.endswith(".h"):
             # struct members and typedefs are not functions: `void (*read)(...)`

@@ -24,6 +24,7 @@
     .extern pe_svc_handler
     .extern __bss_start
     .extern __bss_end
+    .extern pe_boot_r2
 
 /* Each vector is a 4-byte branch to a trampoline further down in .text, so
  * the table itself stays exactly 32 bytes. The table sits at the very start
@@ -58,8 +59,15 @@ pe_vectors:
     .align 2
 _start:
 reset_vector:
-    /* Entry point: MMU off, VBAR still unknown. Set up one stack per mode,
-     * then go to C. */
+    /* Entry point: MMU off, VBAR still unknown.
+     *
+     * The ARM boot protocol passes the ATAG pointer in r2; the bootloader on
+     * this tablet may or may not do it. Save it before anything else clears
+     * the registers, and let C decide whether it points at a valid list. */
+    ldr     r0, =pe_boot_r2
+    str     r2, [r0]
+
+    /* Set up one stack per mode, then go to C. */
     cpsid   if
     ldr     sp, =pe_und_stack_top
     cps     #0x12                   /* IRQ */
