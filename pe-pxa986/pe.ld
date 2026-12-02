@@ -45,9 +45,14 @@ SECTIONS
      * because the code in it uses only PC-relative branches and absolute
      * loads, never a PC-relative address of a data object. */
     .altboot 0x10000000 : AT(LOADADDR(.bss) + SIZEOF(.bss)) {
-        __altboot_start = .;
+        /* Two separate INPUT_SECTION specs on purpose: in one KEEP() the
+         * linker places the listed sections in the order it meets them in the
+         * objects, which put _start before the vector table. Here the order
+         * is the one written. */
         KEEP(*(.text.pe_vectors))
+        . = ALIGN(4);
         KEEP(*(.text.pe_start))
+        __altboot_start = ADDR(.altboot);
         __altboot_end = .;
     }
 
