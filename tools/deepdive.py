@@ -45,6 +45,27 @@ def describe(path):
 
     if info:
         out["info"] = info
+
+    # Header zero-trim: some Samsung bootloaders read the header with string
+    # functions, stop at the first 0x00 and consider the image truncated. Print
+    # the last nonzero word of the 1632-byte header, and the longest run of
+    # zero words before it.
+    hdr = data[:1632]
+    last = 0
+    for off in range(0, 1632, 4):
+        if any(hdr[off:off + 4]):
+            last = off
+    out["last_nonzero_word"] = last
+    run = 0
+    best = 0
+    for off in range(0, last + 4, 4):
+        if not any(hdr[off:off + 4]):
+            run += 1
+            best = max(best, run)
+        else:
+            run = 0
+    out["longest_zero_run"] = best * 4
+    out["hdr_tail"] = hdr[last:last + 4].hex() if last else ""
     return out
 
 
@@ -61,6 +82,9 @@ def main(argv):
     print("ours  :", ours["path"], ours["size"], "bytes")
 
     for d in (stock, ours):
+        print("  %s: last nonzero header word at 0x%x (%s), longest zero run %d bytes"
+              % (os.path.basename(d["path"]), d.get("last_nonzero_word", -1),
+                 d.get("hdr_tail", ""), d.get("longest_zero_run", -1)))
         if d.get("error"):
             print("  %s: %s" % (d["path"], d["error"]))
             return 1

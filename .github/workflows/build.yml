@@ -112,10 +112,24 @@ jobs:
           # identical to the real kernel's: if the bootloader takes one and not
           # the other, the difference is the code, not the image.
           make CROSS=arm-none-eabi- smoke      # the step above is a separate shell
-          head -c 4096 smoke.bin > smoke-page.bin
-          python3 ../tools/make_bootimg.py --kernel smoke.bin --second smoke-page.bin \
-            --cmdline "console=ttyS2,115200 androidboot.hardware=pxa986" \
-            --out smoke-boot.img --check
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, "../tools")
+          import make_bootimg as m
+          # The stock header, byte for byte: empty name and cmdline, os_version
+          # 0, a zero tail, no ramdisk, no second stage. A bootloader that
+          # reads the header as a C string stops at the first zero byte, so
+          # this is the only difference left between our image and one it is
+          # known to accept.
+          kernel = open("smoke.bin", "rb").read()
+          img = m.build_stock(kernel)
+          open("smoke-boot.img", "wb").write(img)
+          info = m.parse(img)
+          assert info["kernel"] == kernel
+          assert info["cmdline"] == "" and info["os_version"] == 0
+          assert img[48:576] == b"\x00" * 528
+          print("smoke-boot.img: %d bytes, stock-shaped header" % len(img))
+          PY
           python3 - <<'PY'
           import sys
           sys.path.insert(0, "../tools")

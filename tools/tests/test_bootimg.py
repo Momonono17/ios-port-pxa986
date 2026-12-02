@@ -33,6 +33,27 @@ def expect(cond, what):
         failures += 1
 
 
+def test_stock_header_shape():
+    """build_stock() must give the header the tablet's own image has: an empty
+    name and cmdline (zero from 48 to 576), os_version 0, a zero tail, and no
+    ramdisk or second stage."""
+    kernel = bytes(range(256)) * 8
+    img = m.build_stock(kernel)
+    assert img[:8] == m.HEADER_MAGIC
+    (ksize, kaddr, rsize, raddr, ssize, saddr, tags, page) = struct.unpack(
+        "<8I", img[8:40])
+    assert ksize == len(kernel)
+    assert rsize == 0 and ssize == 0
+    assert img[48:576] == b"\x00" * 528, "name/cmdline must be empty"
+    assert struct.unpack("<I", img[40:44])[0] == 0, "os_version must be 0"
+    assert img[608:1632] == b"\x00" * 1024, "the tail must be zero"
+    # and it must still parse back
+    info = m.parse(img)
+    assert info["kernel"] == kernel
+    assert info["cmdline"] == ""
+    assert info["os_version"] == 0
+
+
 def main():
     print("boot.img builder self-test")
 

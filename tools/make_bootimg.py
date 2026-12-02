@@ -81,7 +81,8 @@ def bootimg_id(kernel, ramdisk, second, kernel_addr=KERNEL_ADDR,
 
 def build(kernel, ramdisk=b"", second=b"", cmdline="", name="", page=PAGE,
           kernel_addr=KERNEL_ADDR, ramdisk_addr=RAMDISK_ADDR,
-          second_addr=SECOND_ADDR, tags_addr=TAGS_ADDR):
+          second_addr=SECOND_ADDR, tags_addr=TAGS_ADDR, blank_cmdline=False,
+          os_version=OS_VERSION):
     if not kernel:
         raise ValueError("empty kernel")
     if len(cmdline.encode()) >= 512:
@@ -100,7 +101,7 @@ def build(kernel, ramdisk=b"", second=b"", cmdline="", name="", page=PAGE,
     hdr += struct.pack("<I", tags_addr)
     hdr += struct.pack("<I", page)
     hdr += struct.pack("<I", 0)                 # header_version
-    hdr += struct.pack("<I", OS_VERSION)
+    hdr += struct.pack("<I", os_version)
     hdr += name.encode().ljust(16, b"\x00")
     hdr += cmdline.encode().ljust(512, b"\x00")
     # mkbootimg zero-pads the id to 32 bytes (a SHA-1 is 20)
@@ -115,6 +116,23 @@ def build(kernel, ramdisk=b"", second=b"", cmdline="", name="", page=PAGE,
     out += pad(ramdisk, page)
     out += pad(second, page)
     return out
+
+
+def build_stock(kernel, cmdline="", name="", page=PAGE,
+                kernel_addr=KERNEL_ADDR, ramdisk_addr=RAMDISK_ADDR,
+                second_addr=SECOND_ADDR, tags_addr=TAGS_ADDR):
+    """A boot.img with exactly the header the tablet's own image has.
+
+    The stock SM-T110 image (T110XXUANI7) has an empty name, an empty cmdline
+    and os_version 0: the header is 0x00 from offset 48 to offset 576, then the
+    id at 576-607, and zero after it. A bootloader that reads the header as a
+    C string stops at the first zero byte; if it also expects the tail to be
+    zero, any text we add is a reason to refuse the image. So this writes
+    nothing there at all -- and takes no ramdisk -- which leaves our image with
+    the same shape as the one this bootloader is known to accept.
+    """
+    return build(kernel, b"", b"", "", "", page, kernel_addr, ramdisk_addr,
+                 second_addr, tags_addr, os_version=0)
 
 
 def parse(img, page_size=None):
