@@ -141,7 +141,9 @@ jobs:
           test -s smoke.bin
           arm-none-eabi-nm smoke.elf | grep -qw _start || { echo "ERROR: no _start"; exit 1; }
           head -c 4 smoke.bin | od -An -tx1
-          arm-none-eabi-objdump -d smoke.elf | sed -n '1,40p'
+          # Two entry points in the same page: offset 0 (vectors) and offset
+          # 0x20 (ELF entry). Both must be real branches.
+          arm-none-eabi-objdump -d --start-address=0x10008000 --stop-address=0x10008028 smoke.elf | tail -n +7
 
       - name: Upload pe.bin
         uses: actions/upload-artifact@v4
