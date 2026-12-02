@@ -61,6 +61,22 @@ Ce qui est réaliste à terme :
   (Libc, dyld, CoreFoundation est public aussi) ;
 - considérer UIKit comme hors périmètre tant que le noyau ne tourne pas.
 
+## Est-ce que ce sera iOS, pas Android ?
+
+Oui, par construction, et voilà sur quoi ça se voit :
+
+| Android | Ce qu'on construit |
+|---------|--------------------|
+| noyau Linux, `init.rc`, `zygote`, `binder`, `surfaceflinger` | **XNU** : Mach (tâches, threads, IPC par ports), BSD (processus, VFS, sockets) |
+| binaires Android (ARM, Bionic) | binaires **Darwin** (Libc d'Apple, dyld, launchd) |
+| `boot.img` avec un kernel Linux + ramdisk Android | `boot.img` avec **le noyau qu'on écrit** (le format de conteneur est le même : c'est la seule chose empruntée à Android, parce que c'est ce que le bootloader de la tablette sait lire) |
+| apps APK | rien au départ, puis des programmes compilés pour ce noyau |
+
+Le `boot.img` n'est **pas** Android : c'est juste une enveloppe (un en-tête
+de 1632 octets + le noyau + un ramdisk). Le noyau dedans est le nôtre, écrit
+depuis `boot/start.S` ; à terme il sera XNU. Android ne sert que de
+référence pour les adresses registres et de moyen de flash (TWRP).
+
 ## Ce que je peux faire maintenant, concrètement
 
 Dans l'ordre où ça débloque le plus :
