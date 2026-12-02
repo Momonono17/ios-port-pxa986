@@ -27,7 +27,11 @@ Source: `arch/arm/mach-mmp/pxa988.c` and `include/` in `T110-android/android_ker
 - APMU (power management): 0xd4282800
 - USB device (UDC): 0xd4208000 (registers), 0xd4207000 (PHY)
 
+Interrupt controller and timers (from `arch/arm/mach-mmp/irq.c`, `regs-timers.h`, and the DTS files):
+- Interrupt controller (ICU): 0xd4282000, size 0x1000 (`mrvl,mmp-intc` / `mrvl,mmp2-intc`)
+- Timers 1: APB base + 0x14000 = 0xd4014000 (`timer0` in pxa910.dtsi)
+- Timers 2: APB base + 0x16000 = 0xd4016000 (`timer1` in pxa910.dtsi)
+- Timers 3 (PXA1088 only): APB base + 0x1F000, not for this SoC
+
 Not found yet:
-- Interrupt controller: the kernel uses `mrvl,mmp-intc` / `mrvl,mmp2-intc` (in `irq.c`); the address must be taken from the device tree or from `irq.c`.
-- Timers: `regs-timers.h` still to be read.
 - Display and MMC: to be searched in the board files (`board-*.c`).
