@@ -61,6 +61,25 @@ Ce qui est réaliste à terme :
   (Libc, dyld, CoreFoundation est public aussi) ;
 - considérer UIKit comme hors périmètre tant que le noyau ne tourne pas.
 
+## iOS ou iPadOS ? (la question de l'architecture)
+
+Réponse courte : **ni l'un ni l'autre tel quel — et iPadOS est hors de
+portée, pour une raison qui n'a rien à voir avec le port.**
+
+- Le PXA986 est un **Cortex-A9, ARMv7, 32 bits**. Il n'exécute pas de code
+  ARM64, point final.
+- iOS 9 existe en 32 bits (iPhone 5c, iPad mini 1) : c'est la dernière version
+  qui puisse, en théorie, tourner sur du 32 bits.
+- iPadOS n'a **jamais** eu de version 32 bits : il démarre à iPadOS 13, sur des
+  SoC ARM64 (A8 et suivants). Rien de ce qu'on écrit ici ne peut l'exécuter.
+- Donc la cible réaliste, c'est **iOS 9 en 32 bits** — et encore, seulement la
+  partie Darwin/XNU qu'on peut recompiler ; UIKit n'est pas public (voir plus
+  bas).
+
+Ce qui rend cette réponse vraie même si on changeait de tablette : le noyau
+qu'on écrit est ARMv7 (`-mcpu=cortex-a9 -marm`). Le jour où le port viserait un
+SoC ARM64, il faudrait un second noyau, pas une option de compilation.
+
 ## Est-ce que ce sera iOS, pas Android ?
 
 Oui, par construction, et voilà sur quoi ça se voit :
