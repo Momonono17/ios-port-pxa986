@@ -23,6 +23,7 @@ static uint32_t fake_iir = IIR_NO_INT;
 
 uint32_t pxa_uart_rd(pxa_uart_t *u, uint32_t off)
 {
+    (void)u;
     if (off == UART_LSR) {
         uint32_t v = LSR_THRE | LSR_TEMT;
 
@@ -39,7 +40,11 @@ uint32_t pxa_uart_rd(pxa_uart_t *u, uint32_t off)
 
 void pxa_uart_wr(pxa_uart_t *u, uint32_t off, uint32_t v)
 {
-    if (off == UART_RBR && fake_tx_n < (int)sizeof(fake_tx) - 1)
+    (void)u;
+    /* Transmit holding register: 0x00 on this part, the same address as RBR
+     * but a different register. Counting writes to RBR is what hid the bug
+     * this test was written for. */
+    if (off == UART_THR && fake_tx_n < (int)sizeof(fake_tx) - 1)
         fake_tx[fake_tx_n++] = (char)v;
     fake_regs[off / 4u] = v;
 }
@@ -73,7 +78,7 @@ int main(void)
     /* Receive path: FIFO -> ring -> consumer, in order. */
     g_serial.uart = u;
     g_serial.rx_head = g_serial.rx_tail = 0;
-    fake_rx_pos = 0;
+    fake_rx_pos = 1;                /* 'o' was consumed by the getc above */
     expect(pxa986_drain_fifo() == 3, "drain takes the 3 remaining bytes");
     expect(pxa986_rx_pop(&c) == 0 && c == 'k', "ring returns bytes in order (1/3)");
     expect(pxa986_rx_pop(&c) == 0 && c == '\r', "ring returns bytes in order (2/3)");

@@ -37,7 +37,8 @@
 #define PXA_UART1_BASE   0xD4017000u
 #define PXA_UART2_BASE   0xD4018000u
 
-#define UART_RBR   0x00u   /* receive buffer / transmit holding */
+#define UART_RBR   0x00u   /* receive buffer (read) */
+#define UART_THR   0x00u   /* transmit holding (write): same address, other register */
 #define UART_IER   0x04u
 #define UART_IIR   0x08u
 #define UART_FCR   0x08u
@@ -97,7 +98,7 @@ static int pxa_uart_hw_init(pxa_uart_t *u, uint32_t phys, uint32_t baud, uint32_
 {
     uint32_t loops;
 
-    u->base = (volatile uint32_t *)phys;
+    u->base = (volatile uint32_t *)(uintptr_t)phys;
     u->baud = baud;
     u->clock = clock;
     u->divisor = clock / (16u * baud);
@@ -125,7 +126,7 @@ static int pxa_uart_hw_putc(pxa_uart_t *u, char c)
 
     for (loops = 0; loops < 1000000u; loops++) {
         if (pxa_uart_rd(u, UART_LSR) & LSR_THRE) {
-            pxa_uart_wr(u, UART_RBR, (uint32_t)(unsigned char)c);
+            pxa_uart_wr(u, UART_THR, (uint32_t)(unsigned char)c);
             return 0;
         }
     }
