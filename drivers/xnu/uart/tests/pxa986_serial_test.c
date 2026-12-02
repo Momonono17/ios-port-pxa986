@@ -14,6 +14,7 @@
 #include "../pxa986_serial.c"
 
 static uint32_t fake_regs[8];
+static uint32_t last_write_off;     /* which register the last write went to */
 static char fake_tx[64];
 static int fake_tx_n;
 static const char *fake_rx = "ok\r\n";
@@ -41,6 +42,7 @@ uint32_t pxa_uart_rd(pxa_uart_t *u, uint32_t off)
 void pxa_uart_wr(pxa_uart_t *u, uint32_t off, uint32_t v)
 {
     (void)u;
+    last_write_off = off;
     /* Transmit holding register: 0x00 on this part, the same address as RBR
      * but a different register. Counting writes to RBR is what hid the bug
      * this test was written for. */
@@ -70,6 +72,7 @@ int main(void)
     expect(u.divisor == 8u, "divisor 115200 @ 14.7456 MHz = 8");
     expect(pxa_uart_hw_putc(&u, 'A') == 0, "putc succeeds");
     expect(fake_tx_n == 1 && fake_tx[0] == 'A', "putc wrote one byte to THR");
+    expect(last_write_off == UART_THR, "the byte went to the transmit register");
     expect(pxa_uart_hw_getc(&u) == (int)'o', "getc reads the first input byte");
     expect(pxa_uart_hw_ack(&u) == 0, "ack says 'not ours' when IIR reports no interrupt");
     fake_iir = 0x04u;               /* receive data available */
