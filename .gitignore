@@ -1,0 +1,6 @@
+# Build output of the platform expert: the CI runner builds it, nothing here
+# is committed.
+*.o
+*.elf
+*.bin
+*.log

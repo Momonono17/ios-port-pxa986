@@ -15,7 +15,8 @@ tablet.
 
 | Path | Contents |
 |------|----------|
-| `boot/start.S` | entry point, 8-vector table, exception trampolines, stacks, `pe_context_switch` |
+| `boot/start.S` | entry point, 8-vector table, exception trampolines (and nothing else: see `boot/stacks.c`) |
+| `boot/stacks.c` | one stack per ARM mode, `pe_context_switch`, `pe_usleep_loops` |
 | `pe_main.c` | `pe_main()`: bring-up order, probes, weak exception handlers |
 | `include/pxa986.h` | every address the PE uses, with its source |
 | `include/cpu.h` | Cortex-A9 CP15 accessors (id, PERIPHBASE, CTR, CNTFRQ, IRQ mask) |
