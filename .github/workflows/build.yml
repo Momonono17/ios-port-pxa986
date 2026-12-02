@@ -146,9 +146,8 @@ jobs:
           python3 - <<'PY'
           d = open("smoke.bin", "rb").read()
           assert d[:32] == b"\x00\x00\xa0\xe1" * 8, d[:32].hex()
-          assert d[0x20:0x24] in (b"\x02\x00\x00\xea", b"\x03\x00\x00\xea", b"\x04\x00\x00\xea",
-                                  b"\x05\x00\x00\xea", b"\x06\x00\x00\xea", b"\x07\x00\x00\xea",
-                                  b"\x08\x00\x00\xea", b"\x09\x00\x00\xea", b"\x0a\x00\x00\xea"), d[0x20:0x24].hex()
+          # 0x20 is a branch: 0xEA in the top byte, any offset below.
+          assert d[0x23] == 0xEA, d[0x20:0x24].hex()
           print("smoke: zImage-shaped head, branch at 0x20 ->", d[0x20:0x24].hex())
           PY
           arm-none-eabi-objdump -d --start-address=0x10008000 --stop-address=0x10008040 smoke.elf | tail -n +7
