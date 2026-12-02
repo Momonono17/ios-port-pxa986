@@ -33,5 +33,11 @@ Interrupt controller and timers (from `arch/arm/mach-mmp/irq.c`, `regs-timers.h`
 - Timers 2: APB base + 0x16000 = 0xd4016000 (`timer1` in pxa910.dtsi)
 - Timers 3 (PXA1088 only): APB base + 0x1F000, not for this SoC
 
-Not found yet:
-- Display and MMC: to be searched in the board files (`board-*.c`).
+Display and storage (from `arch/arm/mach-mmp/pxa988.c`, `eden.c`, and the PMU register map):
+- LCD controller: 0xd420b000 (registers up to 0xd420b1fc)
+- DSI (display serial interface) 1: 0xd420b800; DSI 2: 0xd420ba00
+- SDHCI / MMC controller 0 (eMMC or SD): 0xd4280000 (size 0x120)
+- SDHCI / MMC controller 1: 0xd4280800 (size 0x120)
+- SDHCI / MMC controller 2: 0xd4281000 (size 0x120)
+
+Note: the MMC mapping differs between the PXA988 file (sdh1 at 0xd4280000) and the Eden file (sdh0 at 0xd4280000). Both start at 0xd4280000, so the base is the same, but the controller numbering is not. Confirm on the tablette which controller is the eMMC and which is the SD slot.
