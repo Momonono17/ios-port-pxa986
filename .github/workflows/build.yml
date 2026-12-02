@@ -123,6 +123,18 @@ jobs:
                 % (info["kernel_size"], info["kernel_addr"], info["size"] // 2048))
           PY
 
+      # The smoke test: one page of assembly with no C in it, to prove the
+      # bootloader executes our code at all. Built here so it ships with the
+      # same artifact as the real kernel.
+      - name: Build the smoke test
+        run: |
+          cd pe-pxa986
+          make CROSS=arm-none-eabi- smoke
+          test -s smoke.bin
+          arm-none-eabi-nm smoke.elf | grep -qw _start || { echo "ERROR: no _start"; exit 1; }
+          head -c 4 smoke.bin | od -An -tx1
+          arm-none-eabi-objdump -d smoke.elf | sed -n '1,40p'
+
       - name: Upload pe.bin
         uses: actions/upload-artifact@v4
         with:

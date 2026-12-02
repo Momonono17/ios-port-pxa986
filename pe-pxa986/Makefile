@@ -42,6 +42,9 @@ all: pe.bin
 boot/start.o: boot/start.S
 	$(CC) $(CFLAGS) -c $< -o $@
 
+boot/smoke.o: boot/smoke.S
+	$(CC) $(CFLAGS) -c $< -o $@
+
 boot/stacks.o: boot/stacks.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -78,7 +81,20 @@ pe.elf: $(OBJS) pe.ld
 pe.bin: pe.elf
 	$(OBJCOPY) -O binary $< $@
 
-clean:
-	rm -f $(OBJS) pe.elf pe.bin
+# The smoke test: one page of assembly, no C, to prove the bootloader runs our
+# code at all (see boot/smoke.S). Linked at 0x10008000 like the real kernel.
+smoke: smoke.bin
+	@$(SIZE) smoke.elf
 
-.PHONY: all clean
+# Its own linker script: the real pe.ld expects the C runtime's .bss symbols.
+smoke.elf: boot/smoke.o smoke.ld
+	$(CC) -mcpu=cortex-a9 -marm -mfloat-abi=soft -nostdlib -Wl,--build-id=none \
+	  -T smoke.ld -o $@ boot/smoke.o
+
+smoke.bin: smoke.elf
+	$(OBJCOPY) -O binary $< $@
+
+clean:
+	rm -f $(OBJS) pe.elf pe.bin smoke.elf smoke.bin
+
+.PHONY: all clean smoke
