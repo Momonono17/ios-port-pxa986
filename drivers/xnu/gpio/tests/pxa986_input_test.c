@@ -21,9 +21,10 @@
 #include <string.h>
 #include <stdint.h>
 
-#include "../gpio/pxa986_gpio.c"
-#include "../i2c/pxa986_i2c.c"
-#include "../touch/bt532.c"
+/* The test lives in gpio/tests/, so the three drivers are two levels up. */
+#include "../../gpio/pxa986_gpio.c"
+#include "../../i2c/pxa986_i2c.c"
+#include "../../touch/bt532.c"
 
 /* ---- fake GPIO ------------------------------------------------------- */
 
