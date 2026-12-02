@@ -111,7 +111,8 @@ jobs:
       - name: GPIO / I2C / BT532 touch
         working-directory: drivers/xnu
         run: |
+          # The test #includes the three drivers itself, so they are not listed
+          # here: passing them twice would define every symbol twice.
           cc -Wall -Wextra -O1 -DPXA986_GPIO_HOST -DPXA986_I2C_HOST \
-             gpio/pxa986_gpio.c i2c/pxa986_i2c.c touch/bt532.c \
              gpio/tests/pxa986_input_test.c -o /tmp/t_input
           /tmp/t_input

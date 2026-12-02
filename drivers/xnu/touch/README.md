@@ -38,8 +38,10 @@ sur la tablette.**
 
     cd drivers/xnu
     cc -DPXA986_GPIO_HOST -DPXA986_I2C_HOST \
-       gpio/pxa986_gpio.c i2c/pxa986_i2c.c touch/bt532.c \
        gpio/tests/pxa986_input_test.c -o t && ./t
+
+(le test inclut lui-même les trois drivers : les passer aussi sur la ligne de
+commande les définirait deux fois)
 
 Couvre : le packing des alternate functions, direction et niveau des pins, la
 détection de front et son effacement, la séparation des banques au-delà du
