@@ -25,6 +25,10 @@
  * itself stays exactly 32 bytes and can be copied to a fixed address later. */
     .section .text.pe_vectors, "ax"
     .align 5
+/* .arm has to be repeated: gas resets the CPU mode at every .section, so
+ * without it this block is assembled as Thumb and the 8 branches are 16-bit
+ * (4 bytes each), which breaks the fixed vector layout. */
+    .arm
 pe_vector_table:
 pe_vectors:
     b   reset_vector
