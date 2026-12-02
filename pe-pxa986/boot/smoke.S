@@ -32,14 +32,14 @@
     .align 5
     .global smoke_vectors
 smoke_vectors:
-    nop
-    nop
-    nop
-    nop
-    nop
-    nop
-    nop
-    nop
+    mov     r0, r0
+    mov     r0, r0
+    mov     r0, r0
+    mov     r0, r0
+    mov     r0, r0
+    mov     r0, r0
+    mov     r0, r0
+    mov     r0, r0
 
 /* Offset 0x20: the branch the stock image has, to the code below. */
     .align 2
