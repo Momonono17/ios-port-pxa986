@@ -5,9 +5,19 @@ nothing from an existing Apple platform can be reused. Each driver below is
 written from the SoC side and attaches through XNU's driver registry once the
 platform expert is up.
 
-Nothing here is written yet, except the polled UART used by the platform
-expert (`../pe-pxa986/drivers/uart.c`), which is a starting point for the
-kernel serial driver.
+Written so far, in `xnu/` (each with a host self-test and a README):
+
+| Driver | Status |
+|--------|--------|
+| `xnu/uart` | register layer + XNU hooks, host self-test |
+| `xnu/mmc` (SDHCI/eMMC) | register layer + XNU hooks, host self-test |
+| `xnu/lcd` (+ DSI) | register layer + XNU hooks, host self-test; panel timing still a placeholder |
+| `xnu/gpio` | register layer, host self-test |
+| `xnu/i2c` | register layer, host self-test |
+| `xnu/touch` (BT532) | protocol layer, host self-test |
+
+The GPU (galcore/Vivante) is not written: it is the largest piece and the
+least useful before a working 2D framebuffer.
 
 ## Order, and why that order
 
