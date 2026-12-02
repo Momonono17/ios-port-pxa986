@@ -26,10 +26,11 @@
  * of the image, which is where the PE sets VBAR (and where a reset starts
  * executing if the bootloader jumps to the image without setting VBAR).
  *
- * It is kept in the default .text section on purpose: a separate section was
- * being dropped by the linker (the vector table and _start never reached
- * pe.elf), and .text is guaranteed to be placed first by pe.ld. */
-    .text
+ * .text is NOT opened here on purpose: with unified syntax, a .text directive
+ * in the middle of a file also switches the instruction set to Thumb, so the
+ * eight branches would be assembled 16-bit (4 bytes each) and the layout
+ * would be wrong. The file starts in .text already, and .arm above pins the
+ * mode for everything that follows. */
     .align 5
 pe_vector_table:
 pe_vectors:

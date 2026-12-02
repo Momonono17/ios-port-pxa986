@@ -31,7 +31,9 @@ jobs:
           arm-none-eabi-gcc --version
 
       - name: Static checks
-        run: python3 tools/check_pe.py
+        run: |
+          python3 tools/check_pe.py
+          python3 tools/check_start_s.py
 
       - name: Build pe.bin
         run: |
@@ -49,6 +51,14 @@ jobs:
             echo "ERROR: _start is not in pe.elf"
             exit 1
           fi
+          # The image must start with the 8 ARM branches of the vector table:
+          # a Thumb build would show 16-bit branches here.
+          if ! arm-none-eabi-objdump -d --start-address=0x10008000 --stop-address=0x10008020 pe.elf \
+               | grep -q '10008000'; then
+            echo "ERROR: no code at the image start"
+            exit 1
+          fi
+          arm-none-eabi-objdump -d --start-address=0x10008000 --stop-address=0x10008020 pe.elf | tail -n +7
 
       - name: Show image size and entry point
         run: |
