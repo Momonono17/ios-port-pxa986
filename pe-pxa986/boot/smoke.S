@@ -19,31 +19,38 @@
     .arm
     .text
 
-/* Offset 0: the 8 ARM exception vectors. Reset branches forward to the code
- * at 0x20, exactly like a Linux zImage. */
+/* Offset 0: the first 32 bytes are NOT the ARM vector table. The stock image
+ * of this tablet has `mov r0, r0` eight times here, and then a branch at
+ * 0x20 -- this bootloader is known to load a Linux zImage, which starts with
+ * exactly that. Matching the stock layout byte for byte is the whole point of
+ * this file: if the bootloader inspects the first words before jumping, this
+ * is the shape it expects.
+ *
+ * The CPU still executes them harmlessly: `mov r0, r0` is a NOP, and with the
+ * V bit clear at reset the vectors are at 0 not here, so these words are only
+ * ever reached by a jump to the load address. */
     .align 5
     .global smoke_vectors
 smoke_vectors:
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+
+/* Offset 0x20: the branch the stock image has, to the code below. */
+    .align 2
     b   smoke_start
-    b   smoke_start_ext
-    b   smoke_start_ext
-    b   smoke_start_ext
-    b   smoke_start_ext
-    b   smoke_start_ext
-    b   smoke_start_ext
-    b   smoke_start_ext
 
-/* Where the other seven vectors go: they set a known pin and blink slowly, so
- * a fault shows up as a different rhythm instead of a silent hang. */
-smoke_start_ext:
-    b   smoke_slow
-
-/* Offset 0x20, and the ELF entry point. */
     .align 2
     .global _start
     .global smoke_start
 _start:
 smoke_start:
+
     /* A stack at the top of the first 16 MiB of DRAM. With the MMU off DRAM
      * is at 0, and everything below 0x00F00000 is below the kernel, so this
      * cannot overwrite what the bootloader is reading. */
@@ -78,16 +85,3 @@ smoke_blink:
 3:  subs    r5, r5, #1
     bne     3b
     b       smoke_blink
-
-/* Slow blink, straight away and without touching GPIO twice: this is where a
- * fault lands (its vector branches here), so a fault is also a heartbeat. */
-smoke_slow:
-    str     r2, [r0, #0x1C]
-    ldr     r5, =0x04000000
-4:  subs    r5, r5, #1
-    bne     4b
-    str     r2, [r0, #0x28]
-    ldr     r5, =0x04000000
-5:  subs    r5, r5, #1
-    bne     5b
-    b       smoke_slow

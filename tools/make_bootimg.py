@@ -117,13 +117,20 @@ def build(kernel, ramdisk=b"", second=b"", cmdline="", name="", page=PAGE,
     return out
 
 
-def parse(img):
+def parse(img, page_size=None):
     """Read a boot.img back into a dict. Used by the tests and by the CI to
-    prove the file it produced can be read again."""
+    prove the file it produced can be read again.
+
+    page_size overrides the page stored in the header: a stock image from an
+    older Samsung release sometimes carries a page as a power of two, and the
+    header's own value is the one a bootloader uses -- but a tool that reads
+    someone else's image wants to try the sizes this generation uses."""
     if img[:8] != HEADER_MAGIC:
         raise ValueError("not a boot.img: bad magic")
     (ksize, kaddr, rsize, raddr, ssize, saddr, tags, page,
      hver, osver) = struct.unpack("<10I", img[8:48])
+    if page_size:
+        page = page_size
     name = img[48:64].rstrip(b"\x00").decode(errors="replace")
     cmdline = img[64:576].rstrip(b"\x00").decode(errors="replace")
     ident = img[576:608]

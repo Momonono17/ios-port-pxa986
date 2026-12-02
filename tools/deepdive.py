@@ -36,7 +36,7 @@ def describe(path):
     # whose kernel size and address make sense.
     for page in (2048, 4096):
         try:
-            cand = m.parse(data, page=page)
+            cand = m.parse(data, page_size=page)
         except Exception:                       # noqa: BLE001
             continue
         if cand["kernel_size"] and cand["kernel_size"] <= len(data):

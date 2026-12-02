@@ -141,9 +141,17 @@ jobs:
           test -s smoke.bin
           arm-none-eabi-nm smoke.elf | grep -qw _start || { echo "ERROR: no _start"; exit 1; }
           head -c 4 smoke.bin | od -An -tx1
-          # Two entry points in the same page: offset 0 (vectors) and offset
-          # 0x20 (ELF entry). Both must be real branches.
-          arm-none-eabi-objdump -d --start-address=0x10008000 --stop-address=0x10008028 smoke.elf | tail -n +7
+          # The first words must be the stock image's: eight NOPs then a
+          # branch at 0x20 (the bootloader loads a zImage).
+          python3 - <<'PY'
+          d = open("smoke.bin", "rb").read()
+          assert d[:32] == b"\x00\x00\xa0\xe1" * 8, d[:32].hex()
+          assert d[0x20:0x24] in (b"\x02\x00\x00\xea", b"\x03\x00\x00\xea", b"\x04\x00\x00\xea",
+                                  b"\x05\x00\x00\xea", b"\x06\x00\x00\xea", b"\x07\x00\x00\xea",
+                                  b"\x08\x00\x00\xea", b"\x09\x00\x00\xea", b"\x0a\x00\x00\xea"), d[0x20:0x24].hex()
+          print("smoke: zImage-shaped head, branch at 0x20 ->", d[0x20:0x24].hex())
+          PY
+          arm-none-eabi-objdump -d --start-address=0x10008000 --stop-address=0x10008040 smoke.elf | tail -n +7
 
       - name: Upload pe.bin
         uses: actions/upload-artifact@v4
