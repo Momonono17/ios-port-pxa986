@@ -28,6 +28,33 @@ d'imitation : le mot « iPad » dans la barre d'état est la signature du genre,
 vrai iPad n'affiche jamais ce mot à cet endroit. Le 1 % de batterie et le dock
 vide collent avec un appareil resté des années dans un tiroir.
 
+## Correction : c'est peut-être bien le port, mais pas encore le nôtre
+
+Si cette image vient d'un **autre port XNU** (pas du nôtre), alors tout colle :
+un port incomplet, avec beaucoup de bugs, affiche exactement ça — un
+SpringBoard qui démarre, un fond d'écran, une ou deux icônes, un dock vide,
+le texte « iPad » écrit à la main dans la barre d'état, et une batterie à 1 %
+parce que le driver de charge ne rend rien.
+
+Ce serait alors une **très bonne nouvelle** : ça prouve qu'un XNU 32 bits peut
+afficher un SpringBoard sur du matériel PXA/ARMv7, ce qui est précisément la
+cible de ce dépôt.
+
+Mais ce n'est pas ce que **notre** image fait : notre platform expert ne
+programme pas encore le framebuffer, et nos images n'ont jamais dépassé le logo
+Samsung. La comparaison à faire est donc simple :
+
+| Question | Notre image | Ce port-là |
+|----------|-------------|------------|
+| dessine-t-il un pixel ? | non (barres de couleur, jamais vues) | oui |
+| charge-t-il un kernelcache ? | non, il n'y en a pas | oui |
+| a-t-il un framebuffer + SpringBoard ? | non | oui, buggé |
+
+Si ce port existe, la première chose à faire **n'est pas de le copier** mais de
+lire ses notes d'installation : quel noyau XNU, quelle version, quelle adresse
+de framebuffer, et surtout comment il a passé le bootloader Samsung — c'est
+exactement le blocage sur lequel on est.
+
 ## Pourquoi ça compte pour le projet
 
 Si cette tablette **n'est pas** une SM-T110, tout ce qu'on flashe dessus peut
