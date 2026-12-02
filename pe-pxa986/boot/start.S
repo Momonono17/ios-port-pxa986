@@ -4,15 +4,12 @@
  * at them as soon as possible. */
     .syntax unified
     .arm
+    .text
 
     .global _start
     .type _start, %function
     .global pe_vectors
     .global pe_vector_table
-    .global pe_context_switch
-    .global pe_usleep_loops
-    .type pe_context_switch, %function
-    .type pe_usleep_loops, %function
 
     .extern pe_main
     .extern pe_irq_handler
@@ -26,11 +23,13 @@
  * of the image, which is where the PE sets VBAR (and where a reset starts
  * executing if the bootloader jumps to the image without setting VBAR).
  *
- * .text is NOT opened here on purpose: with unified syntax, a .text directive
- * in the middle of a file also switches the instruction set to Thumb, so the
- * eight branches would be assembled 16-bit (4 bytes each) and the layout
- * would be wrong. The file starts in .text already, and .arm above pins the
- * mode for everything that follows. */
+ * Two rules keep this table intact:
+ *   - .text is opened once, at the top of the file, followed by .arm. With
+ *     unified syntax a .text directive also selects the instruction set, so a
+ *     later one can silently switch the rest of the file to Thumb and the
+ *     branches become 16-bit;
+ *   - nothing that emits code comes before it, or the table would not be at
+ *     the start of the image. */
     .align 5
 pe_vector_table:
 pe_vectors:
@@ -48,17 +47,17 @@ reset_vector:
     /* Entry point: MMU off, VBAR still unknown. Set up one stack per mode,
      * then go to C. */
     cpsid   if
-    ldr     sp, =_und_stack_top
+    ldr     sp, =pe_und_stack_top
     cps     #0x12                   /* IRQ */
-    ldr     sp, =_irq_stack_top
+    ldr     sp, =pe_irq_stack_top
     cps     #0x11                   /* FIQ */
-    ldr     sp, =_fiq_stack_top
+    ldr     sp, =pe_fiq_stack_top
     cps     #0x17                   /* Abort */
-    ldr     sp, =_abt_stack_top
+    ldr     sp, =pe_abt_stack_top
     cps     #0x1B                   /* Undefined */
-    ldr     sp, =_und_stack_top
+    ldr     sp, =pe_und_stack_top
     cps     #0x13                   /* SVC */
-    ldr     sp, =_svc_stack_top
+    ldr     sp, =pe_svc_stack_top
     cpsie   i
     ldr     r0, =pe_main
     mov     lr, pc
@@ -138,35 +137,5 @@ fiq_vector:
     pop     {r0-r12, lr}
     rfeia   sp!
 
-/* void pe_context_switch(u32 *save_sp, u32 new_sp)
- * Saves callee-saved registers on the current stack, stores SP in *save_sp,
- * then restores the context of new_sp and returns into it. */
-pe_context_switch:
-    push    {r4-r11, lr}
-    str     sp, [r0]
-    mov     sp, r1
-    pop     {r4-r11, lr}
-    bx      lr
-
-/* void pe_usleep_loops(u32 loops): crude busy wait, replaced once the
- * Cortex-A9 global timer is running. */
-pe_usleep_loops:
-    cmp     r0, #0
-    beq     2f
-9:  subs    r0, r0, #1
-    bne     9b
-2:  bx      lr
-
-/* --- stacks ------------------------------------------------------------ */
-    .section .bss.pe_stacks, "aw", %nobits
-    .align 4
-    .space  0x4000
-_svc_stack_top:
-    .space  0x1000
-_irq_stack_top:
-    .space  0x1000
-_fiq_stack_top:
-    .space  0x1000
-_abt_stack_top:
-    .space  0x1000
-_und_stack_top:
+/* Stacks live in C (boot/stacks.c), so the assembler file has no .section
+ * after the vector table. The rules in tools/check_start_s.py hold that. */

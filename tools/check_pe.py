@@ -25,8 +25,14 @@ warnings = []
 
 
 def read(path):
-    with open(path, "r", encoding="utf-8") as f:
-        return f.read()
+    """Read a source file with LF line endings.
+
+    The repository is checked out with CRLF on Windows; every pattern in this
+    file anchors on ^...$, and a trailing CR silently defeats them. That bug
+    hid the stack check for a while, so the conversion is done once, here.
+    """
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        return f.read().replace("\r\n", "\n").replace("\r", "\n")
 
 
 def sources():
@@ -178,13 +184,25 @@ def check_entry():
 
 
 def check_stacks():
+    """The five stack tops start.S loads into SP must be defined in
+    boot/stacks.c, each right after its array, and loaded by start.S."""
     start = read(os.path.join(ROOT, "boot", "start.S"))
-    for top in ("_svc_stack_top", "_irq_stack_top", "_fiq_stack_top",
-                "_abt_stack_top", "_und_stack_top"):
-        if not re.search(rf"^{top}:", start, re.M):
-            errors.append(f"start.S: {top} is not defined")
-        if f"ldr     sp, ={top}" not in start:
-            errors.append(f"start.S: {top} is never loaded into sp")
+    # normalise line endings: the repository is checked out with CRLF on
+    # Windows, and every pattern here anchors on ^...$
+    stacks = read(os.path.join(ROOT, "boot", "stacks.c"))
+    for top in ("pe_svc_stack_top", "pe_irq_stack_top", "pe_fiq_stack_top",
+                "pe_abt_stack_top", "pe_und_stack_top"):
+        if not re.search("^u8 " + top + r"\[0\];", stacks, re.M):
+            errors.append("stacks.c: " + top + " is not defined")
+        if "ldr     sp, =" + top not in start:
+            errors.append("start.S: " + top + " is never loaded into sp")
+    for name in ("pe_svc", "pe_irq", "pe_fiq", "pe_abt", "pe_und"):
+        if not re.search("^u8 " + name + "_stack\\[", stacks, re.M):
+            errors.append("stacks.c: " + name + "_stack is not declared")
+        # the top must follow its array directly, or it is not the top
+        if not re.search("^u8 " + name + r"_stack\[[^\n]*\n\n?u8 " + name
+                         + r"_stack_top\[0\];", stacks, re.M):
+            errors.append("stacks.c: " + name + "_stack_top does not follow its array")
 
 
 def main():

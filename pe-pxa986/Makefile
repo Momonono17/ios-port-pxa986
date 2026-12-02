@@ -19,7 +19,7 @@ CFLAGS  := -mcpu=cortex-a9 -marm -mfloat-abi=soft -ffreestanding -nostdlib \
            -Wno-unused-parameter -Iinclude
 LDFLAGS := -T pe.ld -nostdlib -Wl,--build-id=none
 
-OBJS := boot/start.o \
+OBJS := boot/start.o boot/stacks.o \
         lib/io.o lib/console.o \
         drivers/uart.o drivers/a9mpcore.o drivers/gic.o drivers/icu.o \
         pe_main.o
@@ -30,10 +30,18 @@ all: pe.bin
 	@$(SIZE) pe.elf
 	@$(NM) pe.elf | $(GREP) -w _start || \
 	  { echo "ERROR: _start is not in pe.elf"; exit 1; }
+	@for s in pe_svc_stack_top pe_irq_stack_top pe_fiq_stack_top \
+	          pe_abt_stack_top pe_und_stack_top; do \
+	  $(NM) pe.elf | $(GREP) -qw $$s || \
+	    { echo "ERROR: stack symbol $$s missing"; exit 1; }; \
+	done
 
 # Explicit rules: this make refuses two pattern rules whose stem is the same
 # file name (start.o from start.c and from start.S), so each source is named.
 boot/start.o: boot/start.S
+	$(CC) $(CFLAGS) -c $< -o $@
+
+boot/stacks.o: boot/stacks.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 lib/io.o: lib/io.c
