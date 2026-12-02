@@ -186,6 +186,29 @@ jobs:
               print("%s: %d bytes, kernel %d at 0x%08x" % (f, len(d), ksize, kaddr))
           PY
 
+      # The userland demo: the console, write(1, ...) and a live counter, on the
+      # screen. It links userland/libc/console.c, so that file is compiled here
+      # too -- a compile error in the console fails the build.
+      - name: Build the userland demo
+        run: |
+          cd userland/demo
+          make CROSS=arm-none-eabi- 2>&1 | tee demo.log
+          test -s demo.bin || { echo "ERROR: demo.bin not built"; exit 1; }
+          arm-none-eabi-nm demo.elf | grep -qw "console_write" || {
+            echo "ERROR: console_write not linked in"; exit 1; }
+          arm-none-eabi-nm demo.elf | grep -qw " write$" || {
+            echo "ERROR: write() not linked in"; exit 1; }
+          python3 - <<'PY'
+          import struct
+          for f, want in (("demo-uboot.img", 0x30000800),
+                          ("demo-samsung.img", 0x10008000)):
+              d = open(f, "rb").read()
+              assert d[:8] == b"ANDROID!", d[:8]
+              ksize, kaddr = struct.unpack("<2I", d[8:16])
+              assert kaddr == want, (f, hex(kaddr))
+              print("%s: %d bytes, kernel %d at 0x%08x" % (f, len(d), ksize, kaddr))
+          PY
+
       - name: Upload pe.bin
         uses: actions/upload-artifact@v4
         with:
@@ -197,6 +220,8 @@ jobs:
             userland/hello/hello-uboot.img
             userland/hello/hello-samsung.img
             userland/hello/hello.elf
+            userland/demo/demo-uboot.img
+            userland/demo/demo-samsung.img
             pe-pxa986/pe.elf
             pe-pxa986/build.log
           if-no-files-found: error
