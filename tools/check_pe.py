@@ -63,6 +63,13 @@ def strip_comments(text):
     return text
 
 
+def strip_strings(text):
+    """Blank out string and character literals, keeping line numbers."""
+    def blank(m):
+        return re.sub(r"[^\n]", " ", m.group(0))
+    return re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', blank, text)
+
+
 DECL_RE = re.compile(r"^\s*(?:static\s+inline\s+|extern\s+)?[A-Za-z_][\w \t\*]*\b(\w+)\s*\([^;{]*\)\s*;", re.M)
 
 
@@ -79,9 +86,14 @@ def check_symbols(files):
                 defined.setdefault(m.group(1), rel)
             for m in re.finditer(r"^\s*\.global\s+(\w+)", text, re.M):
                 defined.setdefault(m.group(1), rel)
-            for m in re.finditer(r"\b(\w+)\s*\(", text):
+            # a call, not a string or a number: "lcd: no answer at 0xD420B000"
+            # must not be read as a symbol named 0xD420B000.
+            for m in re.finditer(r"\b(\w+)\s*\(", strip_strings(text)):
                 used.setdefault(m.group(1), set()).add(rel)
         if path.endswith(".h"):
+            # struct members and typedefs are not functions: `void (*read)(...)`
+            # and `} name;` would otherwise be recorded as symbols.
+            text = re.sub(r"\btypedef\b[^;]*;", "", text, flags=re.S)
             for m in DECL_RE.finditer(text):
                 declared.setdefault(m.group(1), rel)
             # static inline helpers in headers: "static inline u32 foo(...)"

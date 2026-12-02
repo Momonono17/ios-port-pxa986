@@ -21,6 +21,7 @@
 #include "a9mpcore.h"
 #include "gic.h"
 #include "icu.h"
+#include "lcd.h"
 
 extern void pe_vectors(void);
 extern void pe_usleep_loops(u32 loops);
@@ -72,6 +73,27 @@ static uintptr_t probe_console_uart(void)
 }
 
 static const char *yes_no(int v) { return v ? "yes" : "NO"; }
+
+/* Bring the display up and report what it answered. Kept last in the boot
+ * order: everything it needs (clocks reported by APMU, memory, console) is
+ * already known, and a black screen is then the only thing left to explain. */
+static void bring_up_display(void)
+{
+    int rc = lcd_init();
+
+    if (rc == 0) {
+        console_printf("lcd: up, %ux%u, framebuffer @%x pitch %u\n",
+                       lcd_width(), lcd_height(), lcd_framebuffer(), lcd_pitch());
+        console_puts("lcd: colour bars drawn\n");
+        return;
+    }
+    if (rc == -1)
+        console_puts("lcd: no answer at 0xD420B000 (not clocked, or wrong base)\n");
+    else
+        console_printf("lcd: pitch did not stick (read back %x, wrote %u)\n",
+                       io_read32_offset(PXA_LCD_BASE, 0x24u), lcd_pitch());
+    console_puts("lcd: panel left off\n");
+}
 
 static void probe_soc(void)
 {
@@ -205,6 +227,7 @@ void pe_main(void)
     console_puts("uarts:\n");
     probe_uarts();
     probe_soc();
+    bring_up_display();
 
     /* One interrupt from the A9 private timer, to prove the path works. */
     a9_ptimer_init(g_periphbase, (u32)(g_timer_hz / 4u), 0, 1);
