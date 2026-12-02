@@ -30,13 +30,14 @@
 
 static uint32_t gpio_regs[0x80];
 static uint32_t gpio_level;         /* what GPLR returns */
+static uint32_t gpio_level_bank;    /* which bank gpio_level applies to */
 
 uint32_t gpio_rd(pxa_gpio_t *g, uint32_t off)
 {
     (void)g;
-    if ((off & ~0x3u) == GPIO_GPLR(0) || (off & ~0x3u) == GPIO_GPLR(1) ||
-        (off & ~0x3u) == GPIO_GPLR(2) || (off & ~0x3u) == GPIO_GPLR(3))
-        return gpio_level;
+    /* Level registers of banks 0..2 are at 0x00, 0x04, 0x08 on this SoC. */
+    if (off <= 0x08u)
+        return ((off / 4u) == gpio_level_bank) ? gpio_level : 0u;
     return gpio_regs[off / 4u];
 }
 
@@ -97,10 +98,11 @@ static int bus_read(void *ctx, uint8_t reg, uint8_t *buf, uint32_t len)
 {
     (void)ctx;
     (void)reg;
-    if (i2c_rx_pos + (int)len > i2c_rx_n)
+    if ((int)len > i2c_rx_n)
         return -1;
-    memcpy(buf, &i2c_rx[i2c_rx_pos], len);
-    i2c_rx_pos += (int)len;
+    /* A new I2C transaction starts at the beginning of the data. */
+    memcpy(buf, &i2c_rx[0], len);
+    i2c_rx_pos = (int)len;
     return 0;
 }
 
@@ -125,12 +127,12 @@ int main(void)
 
         g.base = gpio_regs;
 
-        /* Pin 87 is in the GAFR2_L bank, at bit (87 - 64) * 2 = 46. */
+        /* Pin 87 is in GAFR2_U (pins 80..95), at bit (87 - 80) * 2 = 14. */
         gpio_set_function(&g, 87, 1);          /* SCL: AF1 */
-        expect((gpio_rd(&g, GPIO_GAFR2_L) >> 46) & 3u, "pin 87 AF1 is written");
+        expect((gpio_rd(&g, GPIO_GAFR2_U) >> 14) & 3u, "pin 87 AF1 is written");
         gpio_set_function(&g, 87, 2);          /* change it, then back */
-        expect(((gpio_rd(&g, GPIO_GAFR2_L) >> 46) & 3u) == 2u, "pin 87 AF is replaceable");
-        expect((gpio_rd(&g, GPIO_GAFR2_L) & (1u << 46)) == 0u, "the AF field is 2 bits wide");
+        expect(((gpio_rd(&g, GPIO_GAFR2_U) >> 14) & 3u) == 2u, "pin 87 AF is replaceable");
+        expect((gpio_rd(&g, GPIO_GAFR2_U) & (1u << 16)) == 0u, "the AF field is 2 bits wide");
 
         gpio_set_output(&g, 12);
         expect(gpio_rd(&g, GPIO_GPDR(0)) & (1u << 12), "output direction set");
@@ -142,9 +144,10 @@ int main(void)
         gpio_write(&g, 12, 0);
         expect(gpio_regs[GPIO_GPCR(0) / 4u] & (1u << 12), "set low uses GPCR");
 
-        gpio_level = 1u << 6;                  /* pin 70 is in bank 2 */
+        gpio_level_bank = 0;                   /* bit 6 high, but in bank 0 */
+        gpio_level = 1u << 6;
         expect(gpio_read(&g, 70) == 0, "pin 70 reads from its own bank");
-        gpio_level = 1u << (70 & 31u);
+        gpio_level_bank = 2;                   /* pin 70 is bit 6 of bank 2 */
         expect(gpio_read(&g, 70) == 1, "pin 70 high is seen");
 
         gpio_set_edge(&g, 94, 3);

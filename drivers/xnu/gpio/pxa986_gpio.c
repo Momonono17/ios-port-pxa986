@@ -57,23 +57,16 @@ static inline void gpio_wr(pxa_gpio_t *g, uint32_t off, uint32_t v) { g->base[of
 static uint32_t gpio_bank(uint32_t pin) { return pin >> GPIO_BANK_SHIFT; }
 static uint32_t gpio_bit(uint32_t pin)  { return 1u << (pin & GPIO_PIN_MASK); }
 
-/* Alternate-function register and shift for a pin (2 bits per pin). */
+/* Alternate-function register and shift for a pin: GAFR registers hold 16
+ * pins each (2 bits per pin), starting at GAFR0_L (0x54). Pins 0..95 only. */
 static uint32_t gpio_afr_reg(uint32_t pin)
 {
-    static const uint32_t banks[3] = { GPIO_GAFR0_L, GPIO_GAFR0_U, GPIO_GAFR1_L };
-    uint32_t b = gpio_bank(pin);
-
-    if (b < 3u)
-        return banks[b];
-    return (pin < 96u) ? GPIO_GAFR1_U : GPIO_GAFR2_L;
+    return 0x54u + (pin / 16u) * 4u;
 }
 
 static uint32_t gpio_afr_shift(uint32_t pin)
 {
-    uint32_t b = gpio_bank(pin);
-
-    return (b < 3u) ? ((pin & GPIO_PIN_MASK) * 2u)
-                    : (((pin - 96u) & GPIO_PIN_MASK) * 2u);
+    return (pin % 16u) * 2u;
 }
 
 void gpio_set_function(pxa_gpio_t *g, uint32_t pin, uint32_t func)
