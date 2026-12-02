@@ -6,10 +6,13 @@
     .arm
 
     .global _start
+    .type _start, %function
     .global pe_vectors
     .global pe_vector_table
     .global pe_context_switch
     .global pe_usleep_loops
+    .type pe_context_switch, %function
+    .type pe_usleep_loops, %function
 
     .extern pe_main
     .extern pe_irq_handler

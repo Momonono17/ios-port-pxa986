@@ -11,6 +11,8 @@ CROSS   ?= arm-none-eabi-
 CC      := $(CROSS)gcc
 OBJCOPY := $(CROSS)objcopy
 SIZE    := $(CROSS)size
+NM      := $(CROSS)nm
+GREP    := grep
 
 CFLAGS  := -mcpu=cortex-a9 -marm -mfloat-abi=soft -ffreestanding -nostdlib \
            -fno-builtin -fno-stack-protector -fno-pic -O2 -Wall -Wextra \
@@ -26,6 +28,8 @@ OBJS := boot/start.o \
 
 all: pe.bin
 	@$(SIZE) pe.elf
+	@$(NM) pe.elf | $(GREP) -w _start || \
+	  { echo "ERROR: _start is not in pe.elf"; exit 1; }
 
 # Explicit rules: this make refuses two pattern rules whose stem is the same
 # file name (start.o from start.c and from start.S), so each source is named.

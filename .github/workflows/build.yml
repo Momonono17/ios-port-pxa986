@@ -38,6 +38,17 @@ jobs:
           cd pe-pxa986
           make CROSS=arm-none-eabi- 2>&1 | tee build.log
           test -s pe.bin
+          # A missing entry symbol makes ld fall back silently to the image
+          # start: fail here instead of shipping a binary that may not start
+          # where the bootloader jumps.
+          if grep -q 'cannot find entry symbol' build.log; then
+            echo "ERROR: linker could not find the entry symbol"
+            exit 1
+          fi
+          if ! arm-none-eabi-nm pe.elf | grep -qw _start; then
+            echo "ERROR: _start is not in pe.elf"
+            exit 1
+          fi
 
       - name: Show image size and entry point
         run: |
