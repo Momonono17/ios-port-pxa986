@@ -111,6 +111,7 @@ jobs:
           # The smoke test goes through the same builder, so its header is
           # identical to the real kernel's: if the bootloader takes one and not
           # the other, the difference is the code, not the image.
+          make CROSS=arm-none-eabi- smoke      # the step above is a separate shell
           head -c 4096 smoke.bin > smoke-page.bin
           python3 ../tools/make_bootimg.py --kernel smoke.bin --second smoke-page.bin \
             --cmdline "console=ttyS2,115200 androidboot.hardware=pxa986" \
