@@ -113,6 +113,10 @@ int main(void)
     expect(lcd_rd(&h, LCD_CFG_GRA_FREQ) == h.panel.clock_khz, "pixel clock in kHz");
 
     /* --- readback ----------------------------------------------------- */
+    /* The geometry comes from the framebuffer registers, so program them
+     * first: a readback of a controller that was never given a size would
+     * only report the reset value. */
+    lcd_set_framebuffer(&h, 0x20000000u, 1600u);
     expect(lcd_readback(&h, &rb) == 0, "readback succeeds");
     expect(rb.width == h.panel.width && rb.height == h.panel.height, "readback geometry matches");
     expect(rb.hbp == h.panel.hbp && rb.hfp == h.panel.hfp, "readback H porches match");
@@ -150,7 +154,8 @@ int main(void)
     h.panel.bpp = 24;
     memset(fb, 0, sizeof(fb));
     lcd_fill(&h, fb, 1, 0x07E0u);           /* green in RGB565 */
-    expect(fb[0] == 0x00u && fb[1] == 0xF8u && fb[2] == 0x00u,
+    /* 5-6-5 -> 8-8-8: red 0, green 0x3F << 2 = 0xFC, blue 0 */
+    expect(fb[0] == 0x00u && fb[1] == 0xFCu && fb[2] == 0x00u,
            "RGB888 fill expands 5-6-5 to 8-8-8");
 
     printf("\n%s (%d failure%s)\n", failures ? "SELF-TEST FAILED" : "SELF-TEST OK",

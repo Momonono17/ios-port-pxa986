@@ -138,6 +138,8 @@ static void lcd_set_framebuffer(lcd_host_t *h, uint32_t fb_phys, uint32_t pitch)
     lcd_wr(h, LCD_CFG_GRA_ENA, 0);
     lcd_wr(h, LCD_CFG_GRA_START_ADDR, fb_phys);
     lcd_wr(h, LCD_CFG_GRA_PITCH, pitch);
+    /* The size fields are written as (value - 1) and read back the same way;
+     * the readback below reverses it. */
     lcd_wr(h, LCD_CFG_GRA_HSIZE, h->panel.width - 1u);
     lcd_wr(h, LCD_CFG_GRA_VSIZE, h->panel.height - 1u);
     lcd_wr(h, LCD_CFG_GRA_FMT,
