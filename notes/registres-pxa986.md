@@ -50,3 +50,21 @@ Candidates from the T110 kernel sources (`arch/arm/mach-mmp/pxa988.c` is the clo
 - Other files list 0xd4026000 (UART3, pxa168.c) and 0xd4016000 (UART4, mmp2.c).
 
 Status: to verify on device. Confirm which UART is wired to the debug pads on the Tab 3 Lite before writing any code. Confirm IRQ numbers against the interrupt controller at 0xd4282000.
+
+## Touch screen, display, GPU (from the T110 kernel, to verify on device)
+
+Touch:
+- Controller: BT532 (driver `drivers/input/touchscreen/bt532_ts.c`), declared in `arch/arm/mach-mmp/board-goya-input.c`
+- I2C address: 0x20, on I2C bus 1 (CI2C2) with SCL on GPIO87 and SDA on GPIO88
+- Interrupt: GPIO94 (TOUCH_IRQ, input, active per the driver)
+- Note: an Atmel maXTouch driver (`atmel_mxt_ts.c`, `board_input_mxt.c`) exists in the tree, but it is used by other board variants, not the T110 path.
+
+Display:
+- Panel path: PXA986 MIPI DSI output, then a Quicklogic VX5B3D MIPI-to-LVDS bridge (`arch/arm/mach-mmp/onboard/Lcd_mipi2lvds_vx5b3d.c`, `board-goya-display.c`), with a pxa168fb framebuffer driver. The bridge also drives the backlight.
+- Registers: LCD 0xD420B000, DSI1 0xD420B800, DSI2 0xD420BA00 (see above).
+
+GPU:
+- Driver: galcore (Vivante-style 3D core), source in `drivers/marvell/graphics/galcore_src/`. The Linux glue in `hal/os/linux/kernel/gc_hal_kernel_device.c` names the core `gc500`. Confirm the exact GPU model from the chip ID register on device before relying on it.
+- Interrupt is wired through a GPIO handler in that file, not a standard IRQ line.
+
+Status: all of the above comes from source reading. Nothing is verified on hardware.
