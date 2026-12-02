@@ -1,43 +1,76 @@
-# Flasher l'image sur la tablette (T110)
+# Flasher l'image sur la tablette (SM-T110)
 
-L'artefact `pe-pxa986-<sha>` du workflow GitHub contient `pe.bin` et
-`boot.img`. C'est `boot.img` qui s'installe.
+L'artefact `pe-pxa986-<sha>` du workflow GitHub contient `boot.img` (et
+`pe.bin`). **C'est `boot.img` qui s'installe**, sur la partition **Boot**.
 
-## Avant de flasher
+> « Ça bloque sur Galaxy Tab 3 Lite T110 » a plusieurs causes possibles. Cette
+> page les prend dans l'ordre : la plus probable d'abord.
 
-1. **Sauvegarde la partition boot d'origine** : dans TWRP,
-   Backup → cocher *Boot* → Swipe. Sans ça, pas de retour en arrière.
-2. Vérifie que c'est bien le modèle **SM-T110** (Tab 3 Lite 7.0, PXA986).
-   Sur un autre SoC (T113, etc.), l'image ne fera rien de bon.
+## 1. Le fichier n'a pas été pris pour une image (le piège n°1)
 
-## Par TWRP (le plus simple, pas de PC)
+Dans TWRP, le bouton **Install Image** est en bas à droite de l'écran
+*Install*. Si on reste sur l'écran normal, TWRP ne montre que les `.zip` :
+`boot.img` n'apparaît pas, et on croit que le fichier est mauvais.
 
-1. Copie `boot.img` sur la carte SD ou la mémoire interne.
-2. TWRP → Install → *Install Image* (bouton en bas à droite) → choisis
-   `boot.img` → sélectionne la partition **Boot** → Swipe.
-3. Redémarre. Écran noir attendu : le noyau n'a pas encore d'affichage.
+    TWRP → Install → bouton "Install Image" (en bas à droite)
+         → sélectionner boot.img
+         → cocher uniquement "Boot"
+         → Swipe to confirm
 
-## Par fastboot / Odin (si TWRP n'est pas là)
+Ensuite TWRP demande la partition : **Boot** (surtout pas Recovery ni System).
 
-- fastboot : `fastboot flash boot boot.img`
-- Odin : mettre `boot.img` dans la case *AP* — **attention**, Odin attend
-  normalement un `.tar`, donc `tar -cf boot.tar boot.img` d'abord.
+## 2. Le fichier est arrivé corrompu ou renommé
 
-## Ce que tu dois voir après le flash
+- Il doit s'appeler exactement `boot.img` (certains transferts ajoutent
+  `.bin` ou `.img.img`).
+- Taille attendue : **14336 octets** pour la version avec LCD.
+- Vérifie-le depuis un PC : `python3 tools/make_bootimg.py --help` n'est pas
+  nécessaire, mais `boot.img` doit commencer par les octets `ANDROID!` :
 
-Rien à l'écran (pas de framebuffer encore), et **sur le port série**
-(115200 8N1, à confirmer) :
+      head -c 8 boot.img     →  ANDROID!
+
+## 3. Le bootloader refuse le noyau (écran noir immédiat, retour au bootloader)
+
+Le noyau est chargé mais ne démarre pas. Vérifier dans l'ordre :
+
+- **l'adresse** : l'en-tête dit `0x10008000`, c'est l'adresse que ce
+  bootloader utilise pour le kernel ;
+- **le `cmdline`** : celui de l'image est
+  `console=ttyS2,115200 androidboot.hardware=pxa986` ; un bootloader qui
+  impose sa propre ligne peut la remplacer, ce n'est pas bloquant ;
+- **la taille** : 6556 octets, largement sous la limite de la partition.
+
+## 4. La tablette refuse de démarrer du tout (bootloop, logo Samsung)
+
+C'est le cas où il faut revenir en arrière **tout de suite** :
+
+    TWRP → Restore → la sauvegarde "Boot" faite avant le flash
+
+Si TWRP n'est plus accessible : Odin + le firmware d'origine SM-T110
+(fichier `.tar.md5`, case AP), en mode Download (Volume bas + Home + Power).
+
+## 5. Aucun message, écran noir, et rien sur le port série
+
+Le noyau n'est peut-être pas en cause : le port série de cette tablette n'est
+pas exposé sur un connecteur. Deux options :
+
+- **le port USB** : il faut `androidboot.serialconsole` / un câble OTG qui
+  expose l'UART — la tablette ne fait pas OTG, donc c'est un point de soudure
+  sur la carte mère, pas une option logicielle ;
+- **l'écran** : il faut le pont VX5B3D et le rétroéclairage (voir
+  `notes/ecran.md`), que le noyau ne pilote pas encore.
+
+Autrement dit : tant que l'écran et la série ne sont pas là, « ça bloque » se
+diagnostique par élimination, en commençant par les points 1 et 2.
+
+## Ce que le noyau affiche sur le port série
 
     PXA986 platform expert
     console: uart @... baud 57600 ...
     cpu: id=... periphbase=...
-    probe: LCD[..]=.. SDH0[40]=.. ...
+    uarts: ...
+    probe: ...
+    lcd: up, 800x480, framebuffer @11000000 pitch 1600
+    lcd: colour bars drawn
 
-Si l'écran reste noir **et** que le port série ne dit rien, c'est le
-bootloader qui n'a pas démarré le noyau : à vérifier dans cet ordre —
-adresse de chargement (`0x10008000`), taille du kernel dans l'en-tête, et
-`cmdline`.
-
-## Revenir en arrière
-
-TWRP → Restore → la sauvegarde *Boot* faite à l'étape 1.
+Si la ligne `lcd:` manque, le noyau s'est arrêté avant — c'est le point 3.
