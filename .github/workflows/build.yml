@@ -166,24 +166,25 @@ jobs:
           PY
           arm-none-eabi-objdump -d --start-address=0x10008000 --stop-address=0x10008040 smoke.elf | tail -n +7
 
-      # The framebuffer test that runs on the tablet through U-Boot
-      # (`fastboot boot`) or from a flashed boot partition. Two images, one per
-      # load address; the header is the stock one.
-      - name: Build the fb-test images
+      # The first userland program: armv7, no libc, writes on the framebuffer
+      # and stops. Two images, one per load address.
+      - name: Build the userland hello
         run: |
-          cd pe-pxa986/fb-test
-          make CROSS=arm-none-eabi- 2>&1 | tee fb.log
-          for f in boot-fb.img boot-fb2.img; do
-            test -s "$f" || { echo "ERROR: $f not built"; exit 1; }
-            python3 - "$f" <<'PY'
-          import struct, sys
-          d = open(sys.argv[1], "rb").read()
-          assert d[:8] == b"ANDROID!", d[:8]
-          ksize, kaddr = struct.unpack("<2I", d[8:16])
-          print("%s: %d bytes, kernel %d at 0x%08x" % (sys.argv[1], len(d), ksize, kaddr))
-          assert kaddr in (0x30000800, 0x10008000), hex(kaddr)
+          cd userland/hello
+          make CROSS=arm-none-eabi- hello-uboot.img hello-samsung.img 2>&1 | tee hello.log
+          test -s hello.bin || { echo "ERROR: hello.bin not built"; exit 1; }
+          arm-none-eabi-objdump -d hello.elf | grep -qw "wfi" || {
+            echo "ERROR: no wfi in the idle loop"; exit 1; }
+          python3 - <<'PY'
+          import struct
+          for f, want in (("hello-uboot.img", 0x30000800),
+                          ("hello-samsung.img", 0x10008000)):
+              d = open(f, "rb").read()
+              assert d[:8] == b"ANDROID!", d[:8]
+              ksize, kaddr = struct.unpack("<2I", d[8:16])
+              assert kaddr == want, (f, hex(kaddr))
+              print("%s: %d bytes, kernel %d at 0x%08x" % (f, len(d), ksize, kaddr))
           PY
-          done
 
       - name: Upload pe.bin
         uses: actions/upload-artifact@v4
@@ -193,8 +194,9 @@ jobs:
             pe-pxa986/pe.bin
             pe-pxa986/boot.img
             pe-pxa986/smoke-boot.img
-            pe-pxa986/fb-test/boot-fb.img
-            pe-pxa986/fb-test/boot-fb2.img
+            userland/hello/hello-uboot.img
+            userland/hello/hello-samsung.img
+            userland/hello/hello.elf
             pe-pxa986/pe.elf
             pe-pxa986/build.log
           if-no-files-found: error
