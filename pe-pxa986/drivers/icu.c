@@ -1,8 +1,9 @@
 #include "icu.h"
 #include "io.h"
 
-static uintptr_t icu_cause_reg(u32 irq) { return (irq / 32u) * 8u; }
-static uintptr_t icu_mask_reg(u32 irq)  { return (irq / 32u) * 8u + 4u; }
+/* Bank layout: cause at +0x00, mask at +0x04, 8 bytes per bank. */
+static uintptr_t icu_bank(u32 irq)      { return (irq / 32u) * 8u; }
+static uintptr_t icu_mask_reg(u32 irq)  { return icu_bank(irq) + 4u; }
 
 void icu_init(uintptr_t icu_base)
 {

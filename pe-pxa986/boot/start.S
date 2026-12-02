@@ -34,8 +34,10 @@ pe_vectors:
     b   fiq_vector
 
     .text
+_start:
 reset_vector:
-    /* Re-entered only after a reset: set up stacks and go to C. */
+    /* Entry point: MMU off, VBAR still unknown. Set up one stack per mode,
+     * then go to C. */
     cpsid   if
     ldr     sp, =_und_stack_top
     cps     #0x12                   /* IRQ */

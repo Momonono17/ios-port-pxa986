@@ -150,6 +150,23 @@ def check_link():
         errors.append("start.S: vector table is not in .text.pe_vectors")
 
 
+def check_entry():
+    """The link script's ENTRY symbol must exist in start.S, otherwise ld
+    silently falls back to the start of the image and a reset lands in the
+    middle of the vector table."""
+    start = read(os.path.join(ROOT, "boot", "start.S"))
+    ld = read(os.path.join(ROOT, "pe.ld"))
+    m = re.search(r"ENTRY\((\w+)\)", ld)
+    if not m:
+        errors.append("pe.ld: no ENTRY()")
+        return
+    entry = m.group(1)
+    if not re.search(rf"^\s*\.global\s+{entry}\b", start, re.M):
+        errors.append(f"start.S: {entry} is not declared .global")
+    if not re.search(rf"^{entry}:", start, re.M):
+        errors.append(f"start.S: {entry} has no label")
+
+
 def check_stacks():
     start = read(os.path.join(ROOT, "boot", "start.S"))
     for top in ("_svc_stack_top", "_irq_stack_top", "_fiq_stack_top",
@@ -166,6 +183,7 @@ def main():
     check_vectors()
     check_link()
     check_stacks()
+    check_entry()
     check_symbols(files)
 
     for w in warnings:
