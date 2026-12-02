@@ -68,3 +68,26 @@ GPU:
 - Interrupt is wired through a GPIO handler in that file, not a standard IRQ line.
 
 Status: all of the above comes from source reading. Nothing is verified on hardware.
+
+## LCD registers, verified in the T110 kernel source (drivers/video/pxa168fb.h)
+
+These are the real offsets from the LCD base 0xD420B000. Earlier stubs in this
+repo used other values (0x20, 0x24, 0x2C, ...): those were wrong.
+
+| Offset | Name | Notes |
+|--------|------|-------|
+| 0x00C0 | LCD_SPU_DMA_START_ADDR_Y0 | video layer framebuffer |
+| 0x00E0 | LCD_SPU_DMA_PITCH_YC | video layer pitch |
+| 0x00EC | LCD_SPU_DMA_HPXL_VLN | [15:0] pixels per line, [31:16] lines |
+| 0x00F4 | LCD_CFG_GRA_START_ADDR0 | graphics layer framebuffer |
+| 0x00F8 | LCD_CFG_GRA_START_ADDR1 | second buffer |
+| 0x00FC | LCD_CFG_GRA_PITCH | bytes per line |
+| 0x0104 | LCD_SPU_GRA_HPXL_VLN | [15:0] pixels per line, [31:16] lines |
+| 0x0190 | LCD_SPU_DMA_CTRL0 | bit 8 graphics enable, bit 0 video enable, bits 19:16 graphics format |
+
+Panel: 1024x600 (FURUIER HSD070PFW3, per lcd_tc35876x_boeot_wsvga_mipi.c).
+
+U-Boot on the tablet reserves 0x258000 bytes at 0x17000000 in its device tree
+(shown at boot: "reserving fdt memory region failed (addr=17000000
+size=258000)"). 1024 * 600 * 4 = 0x258000, so this is very likely the screen
+buffer. Not yet confirmed on hardware: `pe-pxa986/fb-test` is the test.
