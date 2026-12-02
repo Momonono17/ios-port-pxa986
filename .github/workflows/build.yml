@@ -108,6 +108,13 @@ jobs:
           python3 ../tools/make_bootimg.py --kernel pe.bin --second altboot.bin \
             --cmdline "console=ttyS2,115200 androidboot.hardware=pxa986" \
             --out boot.img --check
+          # The smoke test goes through the same builder, so its header is
+          # identical to the real kernel's: if the bootloader takes one and not
+          # the other, the difference is the code, not the image.
+          head -c 4096 smoke.bin > smoke-page.bin
+          python3 ../tools/make_bootimg.py --kernel smoke.bin --second smoke-page.bin \
+            --cmdline "console=ttyS2,115200 androidboot.hardware=pxa986" \
+            --out smoke-boot.img --check
           python3 - <<'PY'
           import sys
           sys.path.insert(0, "../tools")
@@ -142,6 +149,7 @@ jobs:
           path: |
             pe-pxa986/pe.bin
             pe-pxa986/boot.img
+            pe-pxa986/smoke-boot.img
             pe-pxa986/pe.elf
             pe-pxa986/build.log
           if-no-files-found: error
