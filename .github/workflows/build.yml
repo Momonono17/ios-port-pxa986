@@ -82,6 +82,9 @@ jobs:
           sys.path.insert(0, "../tools")
           import make_bootimg as m
           d = open("altboot.bin", "rb").read()
+          # A binary dump is placed at its section's LMA, so the page starts
+          # with the vector table; the reset vector is the first word.
+          assert len(d) > 32, len(d)
           assert d[0:4] == b"\x06\x00\x00\xea", d[0:4].hex()
           print("altboot: %d bytes, starts with the reset vector" % len(d))
           PY
