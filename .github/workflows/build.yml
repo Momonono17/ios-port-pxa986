@@ -297,6 +297,13 @@ jobs:
              lcd/pxa986_lcd.c lcd/tests/pxa986_lcd_test.c -o /tmp/t_lcd
           /tmp/t_lcd
 
+      - name: APB timers
+        working-directory: drivers/xnu
+        run: |
+          cc -Wall -Wextra -O1 -Itimer \
+             timer/pxa986_apbtimer.c timer/tests/pxa986_apbtimer_test.c -o /tmp/t_apb
+          /tmp/t_apb
+
       - name: GPIO / I2C / BT532 touch
         working-directory: drivers/xnu
         run: |
