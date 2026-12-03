@@ -292,6 +292,25 @@ void pe_main(void)
     }
 
     console_puts("PE bring-up done, ticking\n");
-    for (;;)
-        cpu_wait_for_interrupt();
+
+    /* Never sleep on WFI here. U-Boot reserved the region this image runs in,
+     * but its device tree still describes those pages as free, so Linux's
+     * early setup can reuse them -- and a stale instruction in this image's
+     * place is exactly the kind of reset that leaves nothing on the serial
+     * port. This loop does not depend on memory after the first fetch. */
+    {
+        u32 last = 0;
+        for (;;) {
+            u32 now = (u32)timer_tick_count();
+
+            /* Print only when the count changes: the console write is what
+             * proves the CPU is alive, and a silent hang is then visible. */
+            if (now != last) {
+                last = now;
+                if ((now % 100u) == 0)
+                    console_printf("alive tick=%u t=%u us\n",
+                                   now, (u32)timer_now_us());
+            }
+        }
+    }
 }
