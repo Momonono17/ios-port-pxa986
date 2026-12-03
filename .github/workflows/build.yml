@@ -284,6 +284,10 @@ jobs:
             userland/demo/demo-samsung.img
             userland/probe/probe-uboot.img
             userland/probe/probe-samsung.img
+            userland/ui/ui-uboot.img
+            userland/ui/ui-samsung.img
+            userland/ui/ui.elf
+            userland/ui/ui-build.log
             pe-pxa986/pe.elf
             pe-pxa986/build.log
           if-no-files-found: error
