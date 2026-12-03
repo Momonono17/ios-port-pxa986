@@ -17,7 +17,12 @@ GREP    := grep
 CFLAGS  := -mcpu=cortex-a9 -marm -mfloat-abi=soft -ffreestanding -nostdlib \
            -fno-builtin -fno-stack-protector -fno-pic -O2 -Wall -Wextra \
            -Wno-unused-parameter -Iinclude
-LDFLAGS := -T pe.ld -nostdlib -Wl,--build-id=none
+# PE_LOAD_ADDR: where the image will actually run. U-Boot loads a boot.img
+# kernel at 0x30000800; the Samsung bootloader uses 0x10008000. An image linked
+# for one address and loaded at the other has every absolute address wrong.
+PE_LOAD_ADDR ?= 0x10008000
+LDFLAGS := -T pe.ld -nostdlib -Wl,--build-id=none \
+           -Wl,--defsym,PE_LOAD_ADDR=$(PE_LOAD_ADDR)
 
 OBJS := boot/start.o boot/stacks.o \
         lib/io.o lib/console.o \

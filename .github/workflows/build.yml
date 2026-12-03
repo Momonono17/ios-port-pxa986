@@ -96,6 +96,29 @@ jobs:
           ls -l pe.bin
 
       # The kernel goes into a boot.img: that is the file TWRP flashes.
+      # U-Boot loads a boot.img kernel at 0x30000800, the Samsung bootloader at
+      # 0x10008000. An image linked for one address and loaded at the other has
+      # every absolute address wrong, which is a reset with no message. Build
+      # both, and check each one's entry point.
+      - name: Build for both load addresses
+        working-directory: pe-pxa986
+        run: |
+          for addr in 0x10008000 0x30000800; do
+            make clean >/dev/null 2>&1 || true
+            make CROSS=arm-none-eabi- PE_LOAD_ADDR=$addr >/dev/null
+            cp pe.bin pe-$addr.bin
+            entry=$(arm-none-eabi-readelf -h pe.elf | sed -n 's/.*Entry point address: *//p')
+            echo "$addr -> entry $entry"
+            # The entry must be inside the image, not at the link base: a
+            # missing entry symbol makes ld fall back to the base silently.
+            test "$entry" != "$addr" || { echo "ERROR: entry at the link base"; exit 1; }
+            test "${entry#0x$((16#${addr#0x}) >> 16)}" != "$entry" || \
+              { echo "ERROR: entry $entry outside the $addr region"; exit 1; }
+          done
+          # Restore the default build for the boot.img step below.
+          make clean >/dev/null 2>&1 || true
+          make CROSS=arm-none-eabi- >/dev/null
+
       - name: Build boot.img
         run: |
           cd pe-pxa986

@@ -15,12 +15,19 @@
  * like a bootloader refusing the kernel. tools/make_bootimg.py therefore also
  * copies the first 4 KiB of the kernel to 0x10000000, as the image's
  * `second`: same code, other address. */
+/* The load address comes from the linker: -Wl,--defsym,PE_LOAD_ADDR=0x30000800
+ * links the image to run where U-Boot actually puts it. Default is the
+ * Samsung bootloader's address. */
 ENTRY(_start)
 SECTIONS
 {
-    . = 0x10008000;
+    . = DEFINED(PE_LOAD_ADDR) ? PE_LOAD_ADDR : 0x10008000;
 
     .text : {
+        /* The link address, as a symbol: pe_main compares it with the address
+         * it actually runs at, which is the only honest test of "was this
+         * image loaded where it was built to run". */
+        pe_link_addr = .;
         /* The vector table is reached by the hardware, not by a call: keep it
          * whatever the linker thinks about references. */
         KEEP(*(.text.pe_vectors))

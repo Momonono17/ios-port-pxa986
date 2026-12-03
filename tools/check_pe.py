@@ -161,7 +161,14 @@ def check_vectors():
 def check_link():
     ld = read(os.path.join(ROOT, "pe.ld"))
     hdr = read(os.path.join(ROOT, "include", "pxa986.h"))
-    m = re.search(r"\.\s*=\s*(0x[0-9A-Fa-f]+)\s*;", ld)
+    # The load address may come from the linker (PE_LOAD_ADDR), because U-Boot
+    # and the Samsung bootloader load the kernel at different addresses. What
+    # must hold is that the default in the script is a real address and that it
+    # agrees with pxa986.h.
+    m = re.search(r"\.\s*=\s*DEFINED\(\s*PE_LOAD_ADDR\s*\)\s*\?\s*PE_LOAD_ADDR"
+                  r"\s*:\s*(0x[0-9A-Fa-f]+)\s*;", ld)
+    if not m:
+        m = re.search(r"\.\s*=\s*(0x[0-9A-Fa-f]+)\s*;", ld)
     if not m:
         errors.append("pe.ld: no load address")
         return

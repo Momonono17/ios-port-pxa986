@@ -307,10 +307,15 @@ void pe_main(void)
      * and a wrong write is a reset with no message. Printing both settles it. */
     {
         u32 here = (u32)(uintptr_t)&pe_main;
-        console_printf("pe: running at %x (linked for 10008000)\n", here);
-        if ((here & 0xF0000000u) == 0x30000000u)
-            console_puts("pe: WARNING image loaded at 30000000 -- absolute"
-                         " addresses are wrong\n");
+        /* The link address is whatever the Makefile asked for; comparing the
+         * runtime address with it is the only honest test of "was this image
+         * loaded where it was built to run". */
+        extern char pe_link_addr[];
+        u32 linked = (u32)(uintptr_t)pe_link_addr;
+
+        console_printf("pe: running at %x, linked for %x\n", here, linked);
+        if ((here & 0xFFF00000u) != (linked & 0xFFF00000u))
+            console_puts("pe: WARNING loaded away from its link address\n");
     }
 
     /* The tick: the private timer. This is the first thing that keeps running
