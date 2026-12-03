@@ -22,7 +22,7 @@ LDFLAGS := -T pe.ld -nostdlib -Wl,--build-id=none
 OBJS := boot/start.o boot/stacks.o \
         lib/io.o lib/console.o \
         drivers/uart.o drivers/a9mpcore.o drivers/gic.o drivers/icu.o \
-        drivers/lcd.o drivers/samsung.o \
+        drivers/lcd.o drivers/samsung.o drivers/timer.o \
         pe_main.o
 
 # objects keep the path of their source: boot/, lib/ and drivers/
@@ -66,6 +66,7 @@ drivers/gic.o: drivers/gic.c
 drivers/icu.o: drivers/icu.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
+drivers/timer.o: drivers/timer.c include/timer.h include/a9mpcore.h
 drivers/lcd.o: drivers/lcd.c include/lcd.h
 	$(CC) $(CFLAGS) -c $< -o $@
 

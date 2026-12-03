@@ -263,6 +263,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The platform expert's time base: the register layer runs against a fake
+      # peripheral base, so a wrong prescaler or a frozen counter fails here.
+      - name: Timer (platform expert)
+        working-directory: pe-pxa986
+        run: |
+          cc -DPXA986_TIMER_HOST -Iinclude -Itests -Wall -Wextra -O1 \
+             tests/timer_host.c drivers/timer.c -o timer_host
+          ./timer_host
+
       # The drivers are split in two layers: the register layer is plain C and
       # runs here, so a wrong register field fails in seconds instead of on a
       # black screen. The XNU glue is not compiled: the kernel is not in this
