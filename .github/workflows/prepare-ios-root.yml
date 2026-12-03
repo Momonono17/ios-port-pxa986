@@ -42,7 +42,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libssl-dev zlib1g-dev cmake build-essential git unzip
           git clone -q --depth 1 https://github.com/planetbeing/libdmg-hfsplus.git /tmp/hfs
-          cmake -S /tmp/hfs -B /tmp/hfs/build -DCMAKE_BUILD_TYPE=Release >/dev/null
+          # libdmg-hfsplus asks for a cmake_minimum_required below 3.5, which current
+          # CMake refuses outright; the policy override is the documented escape.
+          cmake -S /tmp/hfs -B /tmp/hfs/build -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_POLICY_VERSION_MINIMUM=3.5 >/dev/null
           cmake --build /tmp/hfs/build -j"$(nproc)" >/dev/null
           sudo install -m 0755 /tmp/hfs/build/dmg/dmg /usr/local/bin/dmg
           sudo install -m 0755 /tmp/hfs/build/hfs/hfsplus /usr/local/bin/hfsplus
