@@ -18,8 +18,10 @@ ui.o: ui.c ui.h ../gfx/gfx.h
 main.o: main.c ui.h ../gfx/gfx.h
 	$(CROSS)gcc $(CFLAGS) -c main.c -o main.o
 
+# -lgcc for the compiler's own helpers: a 32-bit divide on ARMv7 has no
+# instruction, so gcc calls __aeabi_uidiv, which lives in libgcc.
 ui.elf: start.o main.o ui.o gfx.o link.ld
-	$(CROSS)gcc $(CFLAGS) -T link.ld -o ui.elf start.o main.o ui.o gfx.o
+	$(CROSS)gcc $(CFLAGS) -T link.ld -o ui.elf start.o main.o ui.o gfx.o -lgcc
 
 ui.bin: ui.elf
 	$(CROSS)objcopy -O binary ui.elf ui.bin
