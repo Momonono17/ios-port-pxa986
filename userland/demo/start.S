@@ -10,6 +10,7 @@ _start:
     cmp     r4, r5
     ldrlo   sp, =0x10040000
     ldrhs   sp, =0x30040000
-    bl      main
+    .global c_entry
+    bl      c_entry
 1:  b   1b
     .ltorg

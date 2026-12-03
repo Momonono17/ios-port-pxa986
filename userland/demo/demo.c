@@ -54,6 +54,15 @@ static void puts_(const char *s)
     write(1, s, strlen_(s));
 }
 
+int main(void);
+
+/* The assembly entry calls this: a fixed name, exported, so it is never
+ * inlined into the loop and the linker always keeps it. */
+void c_entry(void)
+{
+    main();
+}
+
 int main(void)
 {
     char num[12];

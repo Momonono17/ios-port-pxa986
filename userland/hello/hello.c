@@ -65,6 +65,14 @@ static void draw_glyph(uint32_t x, uint32_t y, const uint8_t *g, uint32_t scale,
     }
 }
 
+int main(void);
+
+/* Fixed name for the assembly entry: exported, never inlined away. */
+void c_entry(void)
+{
+    main();
+}
+
 int main(void)
 {
     const uint32_t white = 0xFFFFFFFFu;
