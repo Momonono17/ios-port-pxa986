@@ -56,12 +56,12 @@ static u64 g_ticks;
 static u64 g_last_count;
 static u64 g_last_us;
 
-static inline u32 rd(uint32_t off)
+static inline u32 rd(u32 off)
 {
     return readl(g_base + off);
 }
 
-static inline void wr(uint32_t off, u32 v)
+static inline void wr(u32 off, u32 v)
 {
     writel(v, g_base + off);
 }

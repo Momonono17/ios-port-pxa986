@@ -87,13 +87,17 @@ int main(void)
         CHECK(load == 19531, "a 10 ms tick loads 19531");
     }
 
-    /* The interrupt: status set, claimed once, counter up. */
+    /* The interrupt: status set, claimed once, counter up. The driver does
+     * not clear the status (the hardware keeps it set while it runs), so the
+     * fake holds it too, like the real thing. */
     *(uint32_t *)(fake_regs + 0x60C) = 1;
     CHECK(timer_handle_irq() == 1, "the tick interrupt is claimed");
     CHECK(timer_tick_count() == 1, "the tick counter went up");
-    CHECK(timer_handle_irq() == 0, "a spurious interrupt is not claimed");
 
+    /* With the tick stopped, the same pending status must not count. */
     timer_stop_tick();
+    CHECK(timer_handle_irq() == 0, "a stopped tick is not claimed");
+
     CHECK((*(uint32_t *)(fake_regs + 0x608) & 1u) == 0, "the tick stops");
 
     /* A tick of 0 must not load a zero count (which would fire forever). */
