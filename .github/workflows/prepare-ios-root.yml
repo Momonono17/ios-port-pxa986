@@ -42,6 +42,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libssl-dev zlib1g-dev cmake build-essential git unzip
           git clone -q --depth 1 https://github.com/planetbeing/libdmg-hfsplus.git /tmp/hfs
+          # OpenSSL 3 made HMAC_CTX opaque and removed HMAC_CTX_cleanup; filevault.c
+          # is written for 1.0 and does not compile as is.
+          git -C /tmp/hfs apply "$GITHUB_WORKSPACE/patches/libdmg-hfsplus-openssl3.patch"
           # libdmg-hfsplus asks for a cmake_minimum_required below 3.5, which current
           # CMake refuses outright; the policy override is the documented escape.
           cmake -S /tmp/hfs -B /tmp/hfs/build -DCMAKE_BUILD_TYPE=Release \
