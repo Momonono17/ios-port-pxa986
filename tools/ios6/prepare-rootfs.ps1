@@ -1,8 +1,11 @@
 # Prepare an iPad 2 iOS 6.1.3 root filesystem for the SM-T110 -- on Windows,
 # natively, without WSL.
 #
-#   .\prepare-rootfs.ps1 -Ipsw "C:\path\iPad2,1_6.1.3_10B329_Restore.ipsw" `
-#                        -Dmg  "048-2634-005.dmg" -Key "<vfdecrypt key>" -SizeMb 2048
+#   .\prepare-rootfs.ps1 -Ipsw "C:\path\iPad2,1_6.1.3_10B329_Restore.ipsw"
+#
+# The dmg name and the key default to iOS 6.1.3 (10B329) iPad2,1, the build this
+# project targets, so neither has to be typed. Pass -Dmg / -Key only for another
+# build.
 #
 # Apple's files are never redistributed: this uses your own IPSW and your own
 # copy of the key. Output: build\rootfs\root.hfs, the card's partition 2.
@@ -19,8 +22,11 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$Ipsw,
-    [Parameter(Mandatory=$true)][string]$Dmg,
-    [Parameter(Mandatory=$true)][string]$Key,
+    # The root filesystem image inside the ipsw. Every ipsw holds three dmgs and
+    # only one is the root; this is the 10B329 one, 803633664 bytes.
+    [string]$Dmg = '048-2634-005.dmg',
+    # Published per device and build; not a secret, but not ours to ship either.
+    [string]$Key = '70f5ac054bf50a522fd39071f6acbd92954804599c1507b881d7d9c4026005e3867bfab0',
     [int]$SizeMb = 2048,
     [string]$Out
 )
@@ -50,6 +56,17 @@ if (-not (Test-Path $dmgPath)) {
     Write-Host "extracting $Dmg"
     & $sevenZip e $Ipsw "-o$work" $Dmg -y | Out-Null
     if (-not (Test-Path $dmgPath)) { throw "$Dmg is not inside $Ipsw" }
+}
+
+# A restore ramdisk is about 10 MB; the root filesystem is 766 MB. Catching the
+# mix-up here saves a card write and an hour of guessing.
+$dmgSize = (Get-Item $dmgPath).Length
+if ($dmgSize -lt 100MB) {
+    throw @"
+$Dmg is only $([math]::Round($dmgSize/1MB)) MB: that is a restore ramdisk, not the
+root filesystem. In the 10B329 ipsw the root is 048-2634-005.dmg (803633664 bytes).
+List them with:  7z l `"$Ipsw`" | Select-String dmg
+"@
 }
 
 # 2. Decrypt. A FileVault image starts with 'encrcdsa'; a plain one is copied.
