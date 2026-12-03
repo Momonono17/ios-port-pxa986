@@ -16,9 +16,14 @@
 #define DOCK_H     130
 #define GRID_TOP   60
 #define ICON        72
+#ifndef FB_WIDTH
+#define FB_WIDTH  1024
+#endif
 #define ICON_GAP_X 110
 #define ICON_GAP_Y 120
-#define ICON_X0   140
+/* The grid is centred on the panel: four icons and their gaps span
+ * 3*110 + 72 = 402 px, so the first icon starts at (1024 - 402) / 2. */
+#define ICON_X0   ((FB_WIDTH - (3 * ICON_GAP_X + ICON)) / 2)
 
 /* iOS 9's own palette, close enough to read as the same design language. */
 #define C_BG_TOP   RGB(0x1B, 0x3A, 0x6B)
