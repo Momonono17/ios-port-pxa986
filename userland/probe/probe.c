@@ -78,6 +78,14 @@ static void draw_hex32(uint32_t x, uint32_t y, uint32_t v, uint32_t scale,
     }
 }
 
+int main(void);
+
+/* Fixed name for the assembly entry: exported, so it is never inlined away. */
+void c_entry(void)
+{
+    main();
+}
+
 int main(void)
 {
     uint32_t here = (uint32_t)(uintptr_t)&main;
