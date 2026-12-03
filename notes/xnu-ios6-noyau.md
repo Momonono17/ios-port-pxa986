@@ -4,14 +4,18 @@ Objectif : un noyau qui démarre sur la T110 et monte le rootfs iOS 6.1.3 depuis
 la carte. Ce n'est pas un noyau à écrire de zéro — c'est un noyau à **assembler
 et à porter**. Ce fichier dit exactement quoi, d'où, et dans quel ordre.
 
-## 1. La base : winocm/xnu-hd2
+## 1. La base : darwin-on-arm/xnu (vérifié, clone réel)
+
+⚠️ **Correction** : `github.com/winocm/xnu-hd2` **n'existe plus** (404, vérifié).
+Le dépôt vivant est celui de l'organisation :
 
 | | |
 |---|---|
-| dépôt | `github.com/winocm/xnu-hd2` |
-| version | XNU **Darwin 13** (= celui d'iOS 6.1.3) |
-| cible | ARMv7, uniprocesseur |
-| origine | le projet *darwin-on-arm* |
+| dépôt | `github.com/darwin-on-arm/xnu` (branche `master`, cloné et lu) |
+| `osfmk/arm/` | **présent** : `PlatformConfigs.h`, `arm_init.c`, `arm_vm_init.c` |
+| plateformes déjà prévues | MSM8960, S5L8920X/8922X/8930X, OMAP3430/335X/3530, ARMPBA8, Raspberry Pi |
+| à ajouter | **PXA988** (c'est le patch de goya) |
+| cible | ARMv7, 32 bits |
 
 C'est la **même base** que celle de goya. C'est pour ça qu'ils peuvent booter un
 userland iOS 6 : le noyau et le userland parlent le même dialecte.

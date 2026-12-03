@@ -21,3 +21,9 @@ userland/*/*.elf
 userland/*/*.bin
 userland/*/*.img
 userland/*/*.log
+
+# Apple firmware never enters the repository (100 MB limit, and it is not ours to ship)
+*.ipsw
+*.dmg
+tools/ios6/*.ipsw
+build/
