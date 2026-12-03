@@ -21,7 +21,6 @@
 #include "a9mpcore.h"
 #include "gic.h"
 #include "icu.h"
-#include "pxa986_apbtimer.h"
 #include "lcd.h"
 #include "samsung.h"
 #include "timer.h"

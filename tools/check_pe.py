@@ -55,7 +55,9 @@ def check_includes(files):
             here = os.path.dirname(path)
             if (os.path.exists(os.path.join(here, inc))
                     or os.path.exists(os.path.join(ROOT, "include", inc))
-                    or os.path.exists(os.path.join(ROOT, "tests", inc))):
+                    or os.path.exists(os.path.join(ROOT, "tests", inc))
+                    or os.path.exists(os.path.join(ROOT, "..", "drivers",
+                                                   "xnu", "timer", inc))):
                 continue
             else:
                 errors.append(f"{os.path.relpath(path, ROOT)}: missing include {inc}")
