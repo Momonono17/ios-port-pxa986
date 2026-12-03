@@ -23,6 +23,7 @@
 #include "icu.h"
 #include "lcd.h"
 #include "samsung.h"
+#include "timer.h"
 
 extern void pe_vectors(void);
 extern u32 pe_boot_r2;      /* what the bootloader left in r2, saved by start.S */
@@ -37,6 +38,7 @@ extern void pe_usleep_loops(u32 loops);
 
 static gic_t g_gic;
 static uintptr_t g_periphbase;
+static u32 g_ticks_seen;
 static u64 g_timer_hz;
 static int g_irq_ready;
 
@@ -181,9 +183,16 @@ __attribute__((weak)) void pe_irq_handler(void *frame)
             if (src >= 0)
                 console_printf("irq: icu %d\n", src);
         } else if (irq == 29u) {
-            /* A9 private timer */
-            a9_ptimer_clear(g_periphbase);
-            console_puts("irq: a9 ptimer\n");
+            /* A9 private timer: the time base's tick. It clears its own
+             * status, so a tick that is not running is a no-op rather than a
+             * lost interrupt. */
+            if (timer_handle_irq()) {
+                g_ticks_seen++;
+                if ((g_ticks_seen % 100u) == 0)
+                    console_printf("tick %u  t=%u us\n",
+                                   (u32)timer_tick_count(),
+                                   (u32)timer_now_us());
+            }
         } else {
             console_printf("irq: gic %u\n", irq);
         }
@@ -245,6 +254,9 @@ void pe_main(void)
     g_timer_hz = cpu_read_cntfrq();
     console_printf("cpu: cores=%u timer_hz=%u\n", a9_scu_cpu_count(g_periphbase), (u32)g_timer_hz);
 
+    /* The time base first, so every later message can be timed. */
+    timer_init(g_periphbase);
+
     gic_init(&g_gic, g_periphbase + 0x1000u, g_periphbase + 0x0100u);
     console_printf("gic: %u lines\n", g_gic.lines);
     icu_init(PXA_ICU_BASE);
@@ -259,15 +271,27 @@ void pe_main(void)
     probe_soc();
     bring_up_display();
 
-    /* One interrupt from the A9 private timer, to prove the path works. */
-    a9_ptimer_init(g_periphbase, (u32)(g_timer_hz / 4u), 0, 1);
+    /* The tick: the private timer. This is the first thing that keeps running
+     * after bring-up, and it is what tells a live kernel from a hung one on a
+     * tablet with no console: the tick count prints every 100 ticks. */
+    console_printf("timer: t0=%u us\n", (u32)timer_now_us());
     gic_enable_irq(&g_gic, 29u);
-    console_puts("timer: armed one-shot\n");
-    delay_ms(500);
-    a9_ptimer_stop(g_periphbase);
-    gic_disable_irq(&g_gic, 29u);
+    timer_start_tick(10000);        /* 100 Hz */
+    console_printf("timer: tick 10 ms, load %u\n", (u32)TIMER_FREQ_HZ / 100u);
 
-    console_puts("PE bring-up done, idling\n");
+    /* Two delays that must differ by about their ratio, which is how the
+     * timer frequency is checked without a reference clock. */
+    {
+        u64 a = timer_now_us();
+        timer_delay_us(1000);
+        u64 b = timer_now_us();
+        timer_delay_us(10000);
+        u64 c = timer_now_us();
+        console_printf("timer: 1 ms took %u us, 10 ms took %u us\n",
+                       (u32)(b - a), (u32)(c - b));
+    }
+
+    console_puts("PE bring-up done, ticking\n");
     for (;;)
         cpu_wait_for_interrupt();
 }
