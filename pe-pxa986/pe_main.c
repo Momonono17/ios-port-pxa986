@@ -244,14 +244,31 @@ void cpu_halt(void)
 
 void pe_main(void)
 {
+    /* Written with a raw store, before any printf and before the console
+     * exists: if the UART is silent for another reason, this marker is still
+     * in memory for a debugger. It also gives a breakpoint target that runs
+     * before every other line of C. */
     uintptr_t uart_base;
+
+    *(volatile u32 *)0x10000000u = 0x50450001u;   /* "PE" + stage 1 */
 
     set_vbar();
 
     /* First, before anything can hang: what did the bootloader hand over? */
+    /* The first thing the port must show. It goes out before the probe, on
+     * every candidate UART, because a silent port is otherwise ambiguous:
+     * either no UART answered, or one answered and the console is misconfigured
+     * after that. One raw character on each settles it. */
+    console_early(PXA_UART1_BASE);
+    console_puts("\r\nPE>uart1\r\n");
+    console_early(PXA_UART2_BASE);
+    console_puts("\r\nPE>uart2\r\n");
+    console_early(PXA_UART0_BASE);
+    console_puts("\r\nPE>uart0\r\n");
+
     uart_base = probe_console_uart();
     console_early(uart_base);
-    console_puts("\n\nPXA986 platform expert\n");
+    console_puts("\r\nPXA986 platform expert\r\n");
     boot_handover();
 
     console_init(uart_base, PE_UART_BAUD, PE_UART_CLOCK);
