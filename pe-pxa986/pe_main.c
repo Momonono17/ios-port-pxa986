@@ -284,6 +284,18 @@ void pe_main(void)
     probe_soc();
     bring_up_display();
 
+    /* Where this code actually runs, and what it was linked for. U-Boot loads
+     * the kernel at 0x30000800 while the image is linked at 0x10008000: every
+     * absolute address is then wrong unless the code is position independent,
+     * and a wrong write is a reset with no message. Printing both settles it. */
+    {
+        u32 here = (u32)(uintptr_t)&pe_main;
+        console_printf("pe: running at %x (linked for 10008000)\n", here);
+        if ((here & 0xF0000000u) == 0x30000000u)
+            console_puts("pe: WARNING image loaded at 30000000 -- absolute"
+                         " addresses are wrong\n");
+    }
+
     /* The tick: the private timer. This is the first thing that keeps running
      * after bring-up, and it is what tells a live kernel from a hung one on a
      * tablet with no console: the tick count prints every 100 ticks. */
@@ -318,15 +330,36 @@ void pe_main(void)
      * FATAL line names the fault. */
     {
         u32 last = 0;
+        u32 since = 0;
+        u32 beats = 0;
 
         for (;;) {
             u32 now = (u32)timer_tick_count();
 
+            /* A watchdog stops being fed the moment the CPU stops running, so
+             * the counter must advance. If it does not, say so on the port
+             * instead of spinning in silence: a frozen tick is a different
+             * bug from a dead kernel. */
+            since++;
+            if (since > 2000000u) {
+                console_printf("timer: FROZEN at tick=%u t=%u us\n",
+                               now, (u32)timer_now_us());
+                since = 0;
+            }
+
             if (now != last) {
                 last = now;
-                if ((now % 100u) == 0)
+                since = 0;
+                beats++;
+                /* Dots first, then a line: the first few seconds of the log
+                 * are what matters when the tablet resets. */
+                if (beats <= 20u)
+                    console_puts(".");
+                if ((now % 100u) == 0) {
+                    console_puts("\n");
                     console_printf("alive tick=%u t=%u us\n",
                                    now, (u32)timer_now_us());
+                }
             }
         }
     }
