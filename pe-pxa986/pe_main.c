@@ -21,9 +21,11 @@
 #include "a9mpcore.h"
 #include "gic.h"
 #include "icu.h"
+#include "pxa986_apbtimer.h"
 #include "lcd.h"
 #include "samsung.h"
 #include "timer.h"
+#include "pxa986_apbtimer.h"
 
 extern void pe_vectors(void);
 extern u32 pe_boot_r2;      /* what the bootloader left in r2, saved by start.S */
@@ -281,8 +283,20 @@ void pe_main(void)
 
     a9_scu_init(g_periphbase);
     a9_gtimer_init(g_periphbase);
-    g_timer_hz = cpu_read_cntfrq();
-    console_printf("cpu: cores=%u timer_hz=%u\n", a9_scu_cpu_count(g_periphbase), (u32)g_timer_hz);
+    /* No CNTFRQ here: the Generic Timer does not exist on a Cortex-A9 and the
+     * read is an undefined instruction. Measure the A9 global timer against the
+     * APB timer (3.25 MHz, checked on the tablet) over 10 ms instead. */
+    {
+        apbtmr_t apb = { (volatile u32 *)PXA986_TIMER_BASE,
+                         (volatile u32 *)PXA986_APBC_TIMERS, 0, 0 };
+        console_printf("apb timer: init %d\n", apbtmr_init(&apb));
+        u64 g0 = a9_gtimer_read(g_periphbase);
+        apbtmr_delay_us(&apb, 10000u);
+        u64 g1 = a9_gtimer_read(g_periphbase);
+        g_timer_hz = (g1 - g0) * 100u;      /* 10 ms -> Hz, no division */
+        console_printf("cpu: cores=%u a9 timer %u Hz (assumed %u)\n",
+                       a9_scu_cpu_count(g_periphbase), (u32)g_timer_hz, (u32)TIMER_FREQ_HZ);
+    }
 
     /* The time base first, so every later message can be timed. */
     timer_init(g_periphbase);
@@ -386,3 +400,8 @@ void pe_main(void)
         }
     }
 }
+
+/* libgcc's division-by-zero helper calls raise() on the arm-linux-gnueabi
+ * toolchain (arm-none-eabi does not). There is no libc here: a division by
+ * zero is a bug, so stop. */
+int raise(int sig) { (void)sig; for (;;) ; }

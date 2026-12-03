@@ -16,7 +16,7 @@ GREP    := grep
 
 CFLAGS  := -mcpu=cortex-a9 -marm -mfloat-abi=soft -ffreestanding -nostdlib \
            -fno-builtin -fno-stack-protector -fno-pic -O2 -Wall -Wextra \
-           -Wno-unused-parameter -Iinclude
+           -Wno-unused-parameter -Iinclude/shim -Iinclude -I../drivers/xnu/timer
 # PE_LOAD_ADDR: where the image will actually run. U-Boot loads a boot.img
 # kernel at 0x30000800; the Samsung bootloader uses 0x10008000. An image linked
 # for one address and loaded at the other has every absolute address wrong.
@@ -27,7 +27,7 @@ LDFLAGS := -T pe.ld -nostdlib -Wl,--build-id=none \
 OBJS := boot/start.o boot/stacks.o \
         lib/io.o lib/console.o \
         drivers/uart.o drivers/a9mpcore.o drivers/gic.o drivers/icu.o \
-        drivers/lcd.o drivers/samsung.o drivers/timer.o \
+        drivers/lcd.o drivers/samsung.o drivers/timer.o drivers/apbtimer.o \
         pe_main.o
 
 # objects keep the path of their source: boot/, lib/ and drivers/
@@ -76,6 +76,9 @@ drivers/lcd.o: drivers/lcd.c include/lcd.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 drivers/samsung.o: drivers/samsung.c include/samsung.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+drivers/apbtimer.o: ../drivers/xnu/timer/pxa986_apbtimer.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 pe_main.o: pe_main.c

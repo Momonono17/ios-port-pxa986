@@ -11,14 +11,14 @@
 #include "types.h"
 
 /* --- CPU: Cortex-A9 MPCore (public ARM DDI 0407) ------------------------- */
-#define CORTEX_A9_SCU_BASE        0xF8F00000u  /* standard A9 platform address */
+#define CORTEX_A9_SCU_BASE        0xD1DFE000u  /* PXA988 family, T110 kernel addr-map.h (PERI_PHYS_BASE) */
 
 #define CPU_PERIPHBASE_REG        0x00000004u  /* PERIPHBASE, CP15 c15 */
 #define CPU_CTR_REG               0x00000000u  /* CTR, CP15 c0 */
 
 /* GIC (PL390) */
-#define GIC_DIST_BASE             0xF8F01000u
-#define GIC_CPU_BASE              0xF8F00100u
+#define GIC_DIST_BASE             0xD1DFF000u
+#define GIC_CPU_BASE              0xD1DFE100u
 #define GIC_DIST_CTRL             0x000u
 #define GIC_DIST_TYPE             0x004u
 #define GIC_DIST_ISENABLER        0x100u
@@ -31,7 +31,7 @@
 #define GIC_CPU_EOI               0x010u
 
 /* Cortex-A9 private timer (per core) */
-#define A9_TIMER_BASE             0xF8F00600u
+#define A9_TIMER_BASE             0xD1DFE600u
 #define A9_TIMER_LOAD             0x00u
 #define A9_TIMER_VALUE            0x04u
 #define A9_TIMER_CTRL             0x08u
@@ -41,7 +41,7 @@
 #define A9_TIMER_CTRL_IRQ         (1u << 2)
 #define A9_TIMER_ISR_EVENT        (1u << 0)
 
-#define A9_GTIMER_BASE            0xF8F00200u  /* global timer (64-bit) */
+#define A9_GTIMER_BASE            0xD1DFE200u  /* global timer (64-bit) */
 
 /* --- Marvell APB peripherals -------------------------------------------- */
 #define PXA_APB_BASE              0xD4000000u
