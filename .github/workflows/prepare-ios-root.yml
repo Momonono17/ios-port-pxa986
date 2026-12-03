@@ -1,0 +1,83 @@
+name: prepare-ios-root
+
+# Prepares an iOS root filesystem on Linux, once, so that the user never has to
+# run dmg/hfsplus on Windows.
+#
+# The IPSW is NOT in this repository and never will be: the workflow takes a URL
+# the user controls, fetches it, decrypts the root with the key they pass, grows
+# it and uploads root.hfs as an artifact. Apple's files stay in the user's own
+# GitHub Actions storage, private to their account.
+#
+# Manual only: Actions -> prepare-ios-root -> Run workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ipsw_url:
+        description: 'URL of the IPSW (any host you control: release asset, your own server)'
+        required: true
+      dmg:
+        description: 'Name of the root filesystem image inside the IPSW'
+        required: true
+        default: '048-2634-005.dmg'
+      key:
+        description: 'vfdecrypt key for that image'
+        required: true
+      size_mb:
+        description: 'Size of the prepared volume, in MiB'
+        required: false
+        default: '2048'
+
+jobs:
+  prepare:
+    name: Decrypt and prepare the root filesystem
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the HFS tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libssl-dev zlib1g-dev cmake build-essential git unzip
+          git clone -q --depth 1 https://github.com/planetbeing/libdmg-hfsplus.git /tmp/hfs
+          cmake -S /tmp/hfs -B /tmp/hfs/build -DCMAKE_BUILD_TYPE=Release >/dev/null
+          cmake --build /tmp/hfs/build -j"$(nproc)" >/dev/null
+          sudo install -m 0755 /tmp/hfs/build/dmg/dmg /usr/local/bin/dmg
+          sudo install -m 0755 /tmp/hfs/build/hfs/hfsplus /usr/local/bin/hfsplus
+          dmg 2>&1 | head -2 || true
+          hfsplus 2>&1 | head -2 || true
+
+      - name: Fetch the IPSW
+        run: |
+          mkdir -p in
+          curl -fL --retry 3 -o "in/ipsw.zip" "${{ inputs.ipsw_url }}"
+          ls -l in/ipsw.zip
+
+      - name: Extract, decrypt, grow, set fstab
+        run: |
+          set -euo pipefail
+          mkdir -p build/ios build/rootfs
+          unzip -o -q in/ipsw.zip "${{ inputs.dmg }}" -d in
+          ls -l "in/${{ inputs.dmg }}"
+          if head -c 8 "in/${{ inputs.dmg }}" | grep -q encrcdsa; then
+            echo "encrypted image: decrypting"
+            dmg extract "in/${{ inputs.dmg }}" build/ios/rootfs.hfs -k "${{ inputs.key }}" | tail -3
+          else
+            echo "not encrypted: copying"
+            cp "in/${{ inputs.dmg }}" build/ios/rootfs.hfs
+          fi
+          cp build/ios/rootfs.hfs build/rootfs/root.hfs
+          hfsplus build/rootfs/root.hfs grow $(( ${{ inputs.size_mb }} * 1024 * 1024 )) >/dev/null
+          printf '/dev/disk0s2 / hfs rw 0 1\n' > build/fstab
+          hfsplus build/rootfs/root.hfs rm /etc/fstab >/dev/null 2>&1 || true
+          hfsplus build/rootfs/root.hfs add build/fstab /etc/fstab >/dev/null
+          echo "--- volume contents"
+          hfsplus build/rootfs/root.hfs ls / | head -30
+          ls -l build/rootfs/root.hfs
+
+      - name: Keep the prepared volume
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios6-root-${{ github.run_id }}
+          path: build/rootfs/root.hfs
+          retention-days: 7
