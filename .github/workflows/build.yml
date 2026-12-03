@@ -213,6 +213,27 @@ jobs:
               print("%s: %d bytes, kernel %d at 0x%08x" % (f, len(d), ksize, kaddr))
           PY
 
+      # The probe: squares that mark how far it got, and the LCD controller's
+      # own framebuffer address, which is the thing we are guessing at.
+      - name: Build the userland probe
+        run: |
+          cd userland/probe
+          make CROSS=arm-none-eabi- 2>&1 | tee probe.log
+          test -s probe.bin || { echo "ERROR: probe.bin not built"; exit 1; }
+          # It must not clear the screen: that is what ended on a black screen.
+          if arm-none-eabi-nm probe.elf | grep -qi "console_clear"; then
+            echo "ERROR: the probe links console_clear"; exit 1; fi
+          python3 - <<'PY'
+          import struct
+          for f, want in (("probe-uboot.img", 0x30000800),
+                          ("probe-samsung.img", 0x10008000)):
+              d = open(f, "rb").read()
+              assert d[:8] == b"ANDROID!", d[:8]
+              ksize, kaddr = struct.unpack("<2I", d[8:16])
+              assert kaddr == want, (f, hex(kaddr))
+              print("%s: %d bytes, kernel %d at 0x%08x" % (f, len(d), ksize, kaddr))
+          PY
+
       - name: Upload pe.bin
         uses: actions/upload-artifact@v4
         with:
@@ -226,6 +247,8 @@ jobs:
             userland/hello/hello.elf
             userland/demo/demo-uboot.img
             userland/demo/demo-samsung.img
+            userland/probe/probe-uboot.img
+            userland/probe/probe-samsung.img
             pe-pxa986/pe.elf
             pe-pxa986/build.log
           if-no-files-found: error
