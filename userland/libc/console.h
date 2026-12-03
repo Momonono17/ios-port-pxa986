@@ -2,7 +2,11 @@
 #define PXA986_CONSOLE_H
 #include <stdint.h>
 
-/* Clear the screen to one colour. */
+/* Move the text cursor. Draws nothing, erases nothing. */
+void console_set_cursor(uint32_t x, uint32_t y);
+
+/* Clear the screen to one colour. Avoid it in a test: a clear that lands
+ * anywhere other than the framebuffer reads like a crash. */
 void console_clear(uint32_t colour);
 
 /* Draw text at the cursor. fg/bg are 32-bit pixel values, scale is the pixel

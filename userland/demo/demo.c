@@ -69,27 +69,34 @@ int main(void)
     unsigned long n;
     uint32_t count = 0;
 
+    /* The screen is never cleared: each stage draws in its own band, so the
+     * last band drawn says how far the code got. Clearing is what turned a
+     * working demo into a black screen. */
+
     /* Stage 1: the picture that was already seen. */
-    console_clear(0x00000000u);
     console_write("HI", 2, 0x00FFFFFFu, 0x00000000u, 48);
     spin(40000000u);
 
     /* Stage 2: the console. */
-    console_clear(0x00000000u);
+    console_set_cursor(0, 300);
     puts_("PXA986 userland\n");
     puts_("armv7, no libc, no interrupts\n");
     puts_("write(1, ...) reaches the screen\n");
     spin(20000000u);
 
     /* Stage 3: a counter, proving it is still running. */
-    console_clear(0x00000000u);
+    console_set_cursor(0, 450);
     puts_("alive: ");
     for (n = 0;; n++) {
         unsigned long len = u32_to_dec(count, num);
-        /* overwrite the previous number with the same number of characters */
-        console_write("\r        \r", 10, 0x00000000u, 0x00000000u, 3);
+        /* The counter is redrawn at the same place each time, over itself:
+         * no clearing, so a stale number is impossible to mistake for a live
+         * one -- only a moving one means the CPU is running. */
+        console_set_cursor(0, 450);
         puts_("alive: ");
         write(1, num, len);
+        write(1, "    ", 4);
+        (void)n;
         count++;
         spin(20000000u);
     }

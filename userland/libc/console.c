@@ -139,6 +139,12 @@ static void fill_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
     }
 }
 
+void console_set_cursor(uint32_t x, uint32_t y)
+{
+    cursor_x = x;
+    cursor_y = y;
+}
+
 void console_clear(uint32_t colour)
 {
     fill_rect(0, 0, FB_WIDTH, FB_HEIGHT, colour);
