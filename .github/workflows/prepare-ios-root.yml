@@ -14,15 +14,17 @@ on:
   workflow_dispatch:
     inputs:
       ipsw_url:
-        description: 'URL of the IPSW (any host you control: release asset, your own server)'
-        required: true
+        description: 'URL of the IPSW (default: Apple official, iPad2,1 6.1.3 10B329)'
+        required: false
+        default: 'https://secure-appldnld.apple.com/iOS6.1/091-2397.20130319.EEae9/iPad2,1_6.1.3_10B329_Restore.ipsw'
       dmg:
         description: 'Name of the root filesystem image inside the IPSW'
-        required: true
+        required: false
         default: '048-2634-005.dmg'
       key:
         description: 'vfdecrypt key for that image'
-        required: true
+        required: false
+        default: '70f5ac054bf50a522fd39071f6acbd92954804599c1507b881d7d9c4026005e3867bfab0'
       size_mb:
         description: 'Size of the prepared volume, in MiB'
         required: false
@@ -59,6 +61,13 @@ jobs:
           mkdir -p build/ios build/rootfs
           unzip -o -q in/ipsw.zip "${{ inputs.dmg }}" -d in
           ls -l "in/${{ inputs.dmg }}"
+          # The ipsw holds three dmgs; two are 10 MB restore ramdisks. Refuse one.
+          SIZE=$(stat -c%s "in/${{ inputs.dmg }}")
+          if [ "$SIZE" -lt 104857600 ]; then
+            echo "${{ inputs.dmg }} is only $SIZE bytes: that is a restore ramdisk, not the root filesystem" >&2
+            exit 1
+          fi
+          echo "root image: $SIZE bytes"
           if head -c 8 "in/${{ inputs.dmg }}" | grep -q encrcdsa; then
             echo "encrypted image: decrypting"
             dmg extract "in/${{ inputs.dmg }}" build/ios/rootfs.hfs -k "${{ inputs.key }}" | tail -3
@@ -74,6 +83,10 @@ jobs:
           echo "--- volume contents"
           hfsplus build/rootfs/root.hfs ls / | head -30
           ls -l build/rootfs/root.hfs
+          # What the tablet must find: a root with /System and /private on it.
+          hfsplus build/rootfs/root.hfs ls / | grep -q System || { echo "no /System: wrong dmg or bad key" >&2; exit 1; }
+          hfsplus build/rootfs/root.hfs ls / | grep -q private || { echo "no /private: wrong dmg or bad key" >&2; exit 1; }
+          echo "root filesystem looks right: /System and /private are there"
 
       - name: Keep the prepared volume
         uses: actions/upload-artifact@v4
