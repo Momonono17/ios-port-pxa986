@@ -98,6 +98,15 @@ reset_vector:
     strlo   r2, [r0], #4
     blo     1b
 
+    /* Vector base. The PE links at 0x10008000, but this bootloader may load
+     * the image elsewhere (U-Boot uses 0x30000800), and with the default base
+     * of 0 every exception lands on whatever happens to be at address 0 --
+     * a reset with nothing on the port. Point VBAR at the table that is
+     * actually here, found with adr so it works at any address. */
+    adr     r0, pe_vectors
+    mcr     p15, 0, r0, c12, c0, 0
+    isb
+
     cpsie   i
     ldr     r0, =pe_main
     mov     lr, pc
