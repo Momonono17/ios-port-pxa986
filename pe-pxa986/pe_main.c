@@ -164,7 +164,7 @@ static void probe_uarts(void)
 }
 
 /* Weak default handlers: a driver overrides them by defining its own. */
-__attribute__((weak)) void pe_irq_handler(void *frame)
+void pe_irq_handler(void *frame)
 {
     u32 irq;
 
@@ -200,16 +200,21 @@ __attribute__((weak)) void pe_irq_handler(void *frame)
     }
 }
 
-__attribute__((weak)) void pe_fiq_handler(void *frame) { (void)frame; }
+void pe_fiq_handler(void *frame)
+{
+    (void)frame;
+    console_puts("\nFATAL: fiq\n");
+    cpu_halt();
+}
 
-__attribute__((weak)) void pe_undefined_handler(void *frame)
+void pe_undefined_handler(void *frame)
 {
     (void)frame;
     console_puts("\nFATAL: undefined instruction\n");
     cpu_halt();
 }
 
-__attribute__((weak)) void pe_abort_handler(void *frame, u32 fault_pc)
+void pe_abort_handler(void *frame, u32 fault_pc)
 {
     u32 dfar, dfsr;
 
@@ -220,13 +225,21 @@ __attribute__((weak)) void pe_abort_handler(void *frame, u32 fault_pc)
     cpu_halt();
 }
 
-__attribute__((weak)) void pe_svc_handler(void *frame) { (void)frame; }
+void pe_svc_handler(void *frame)
+{
+    (void)frame;
+    console_puts("\nFATAL: unexpected svc\n");
+    cpu_halt();
+}
 
 void cpu_halt(void)
 {
+    /* Spin, never WFI: this runs after a fault, and the instruction that
+     * halted must not be the one the memory holds -- a reset here would
+     * destroy the message that was just printed. */
     cpu_irq_disable();
     for (;;)
-        cpu_wait_for_interrupt();
+        ;
 }
 
 void pe_main(void)
@@ -293,18 +306,22 @@ void pe_main(void)
 
     console_puts("PE bring-up done, ticking\n");
 
-    /* Never sleep on WFI here. U-Boot reserved the region this image runs in,
-     * but its device tree still describes those pages as free, so Linux's
-     * early setup can reuse them -- and a stale instruction in this image's
-     * place is exactly the kind of reset that leaves nothing on the serial
-     * port. This loop does not depend on memory after the first fetch. */
+    /* The tablet resets after the time base is up, and nothing came back on
+     * the serial port. Two suspects, and this loop tells them apart:
+     *
+     *   - an exception with no usable handler, which now prints a reason
+     *     instead of silently resetting (the handlers are not weak any more);
+     *   - the image itself being overwritten, which no handler can report.
+     *
+     * A reset with no FATAL line means the CPU left through a path that runs
+     * no C at all -- a real reset, or a jump into garbage. A reset after a
+     * FATAL line names the fault. */
     {
         u32 last = 0;
+
         for (;;) {
             u32 now = (u32)timer_tick_count();
 
-            /* Print only when the count changes: the console write is what
-             * proves the CPU is alive, and a silent hang is then visible. */
             if (now != last) {
                 last = now;
                 if ((now % 100u) == 0)
