@@ -20,7 +20,8 @@ le port ARM 32 bits de cette époque.
 
 Conséquence directe : **« booter iOS 9 » en recompilant XNU n'est pas
 possible.** Pas difficile : impossible. Le noyau d'iOS 9 pour iPhone 5c existe
-seulement sous forme de kernelcache chiffré.
+seulement sous forme de kernelcache — désormais **ouvert**, voir
+`notes/kernelcache-ouvert.md`.
 
 ## Ce qui est possible
 
@@ -49,7 +50,8 @@ critère qui compte à ce stade.
 
 ### Voie C — le kernelcache d'iOS 9
 
-Il faudrait les clés de déchiffrement (KBAG). Elles ne sont pas publiques et
+Le kernelcache est maintenant ouvert (voir `notes/kernelcache-ouvert.md`).
+Avant, il fallait les clés de déchiffrement (KBAG) ; elles ne sont pas publiques et
 ne se devinent pas. Impasse, sauf dump mémoire depuis un iPhone 5c jailbreaké
 avec le SecureROM exploité — hors de portée ici.
 
@@ -60,7 +62,8 @@ avec le SecureROM exploité — hors de portée ici.
    et ça prouve la chaîne complète noyau → userland.
 2. **Voie A ensuite**, si le build XNU devient possible (machine macOS ou
    image Docker avec `bsdmake`).
-3. iOS 9 exact : jamais, tant que le kernelcache reste chiffré.
+3. iOS 9 exact : le kernelcache ouvert est la **référence**, pas un binaire à
+   flasher (`notes/kernelcache-ouvert.md`).
 
 ## Mise à jour du dépôt
 

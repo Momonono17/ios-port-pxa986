@@ -49,8 +49,9 @@ Ce qu'il faut, dans l'ordre :
 ## Niveau 3 : frameworks iOS
 
 Il faut être clair : UIKit, SpringBoard, les services système d'iOS ne sont pas
-publics, et les binaires d'un iPhone 5c sont chiffrés (kernelcache Img3 avec
-KBAG) et liés aux périphériques Apple. Même décryptés, ils ne tournent pas sur
+publics, et les binaires d'un iPhone 5c sont liés aux périphériques Apple.
+Le kernelcache est maintenant ouvert (`notes/kernelcache-ouvert.md`), mais même
+déchiffrés ces binaires ne tournent pas sur
 un PXA986 sans réécrire les couches Apple privées (DCP, IOKit Apple, SEP).
 
 Ce qui est réaliste à terme :

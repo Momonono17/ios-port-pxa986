@@ -22,7 +22,8 @@ tracks what is done and what blocks what.
 ## Blockers
 
 1. **Kernelcache decryption.** The iPhone 5c kernelcache is an Img3 with a
-   KBAG section. Without the keys the exact XNU build cannot be identified,
+   KBAG section. The kernelcache is now open (notes/kernelcache-ouvert.md),
+so the exact XNU build can be read; before that, without the keys it could not be identified,
    and the version-specific parts of the PE (the `PE_state` layout, the
    machine-dependent calls) cannot be matched to a real source tree.
 2. **No Apple peripherals.** No DCP (so no display firmware to reuse), no

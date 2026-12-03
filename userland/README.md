@@ -1,7 +1,7 @@
 # Userland Darwin pour PXA986 (armv7)
 
 Objectif : du code qui **s'exécute et s'affiche** sur la tablette, en armv7,
-sans dépendre du kernelcache d'iOS 9 (chiffré, voir
+sans dépendre du kernelcache d'iOS 9 (ouvert, voir
 `notes/xnu-armv7-realite.md`).
 
 ## Ordre

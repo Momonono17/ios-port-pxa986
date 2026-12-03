@@ -22,7 +22,7 @@ Le PXA986 est un **Cortex-A9 : ARMv7, 32 bits**. Pas d'ARM64, jamais. Donc :
 | Stockage | SDHCI / eMMC | écrit, jamais exécuté |
 | Affichage | framebuffer + DSI + pont VX5B3D | écrit, jamais exécuté |
 | Userland | dyld + Libc + launchd + frameworks | pas commencé |
-| Kernelcache | binaire d'iOS 9 pour iPhone 5c | **chiffré, illisible** |
+| Kernelcache | binaire d'iOS 9 pour iPhone 5c | **ouvert** (`notes/kernelcache-ouvert.md`) |
 
 ## Le vrai mur, et il n'a pas bougé
 
@@ -31,7 +31,8 @@ Deux obstacles, et **aucun des deux n'est un driver** :
 1. **Le bootloader Samsung ne lance pas notre noyau.** On a trois images (7 Ko,
    168 o, 132 o), toutes avec la bonne en-tête et la bonne adresse, et le logo
    revient à chaque fois. Tant que ça dure, tout le code est invisible.
-2. **Le kernelcache d'iOS 9** est chiffré (Img3/KBAG) : sans les clés, on ne
+2. **Le kernelcache d'iOS 9** était chiffré (Img3/KBAG) ; il est désormais
+   ouvert, voir `notes/kernelcache-ouvert.md`. Il reste lié au matériel Apple : on ne
    peut pas reprendre le userland d'iOS 9 tel quel. Il faut recompiler les
    composants open source d'Apple (Libc, dyld, CoreFoundation) et écrire tout
    le reste — UIKit, SpringBoard n'existent pas en source.

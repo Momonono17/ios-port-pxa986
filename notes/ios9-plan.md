@@ -51,7 +51,8 @@ Chacun a déjà sa couche registres. Il reste à écrire la glue :
 
 ## 5. Le kernelcache d'iOS 9
 
-Chiffré (Img3/KBAG). Sans les clés, impossible de réutiliser le userland tel
+Il était chiffré (Img3/KBAG) ; il est maintenant ouvert, voir
+`notes/kernelcache-ouvert.md`. Sans les clés, impossible de réutiliser le userland tel
 quel. Deux voies : recompiler depuis les sources ouvertes (partiel), ou
 reconstruire un système minimal à nous (faisable, mais ce ne sera pas iOS).
 
