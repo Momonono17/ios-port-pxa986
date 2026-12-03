@@ -14,3 +14,10 @@ tools/__pycache__/
 *.elf
 *.bin
 *.img
+
+# userland build outputs
+userland/*/*.o
+userland/*/*.elf
+userland/*/*.bin
+userland/*/*.img
+userland/*/*.log

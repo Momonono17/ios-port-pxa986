@@ -119,6 +119,14 @@ jobs:
           make clean >/dev/null 2>&1 || true
           make CROSS=arm-none-eabi- >/dev/null
 
+      # The launcher: the home screen, drawn on the framebuffer.
+      - name: Build userland ui
+        run: |
+          cd userland/ui
+          make CROSS=arm-none-eabi- 2>&1 | tee ui-build.log
+          test -s ui.bin
+          arm-none-eabi-size ui.elf
+
       - name: Build boot.img
         run: |
           cd pe-pxa986
