@@ -11,10 +11,16 @@
 
 static unsigned char fake_regs[0x1000];
 static uint64_t fake_counter;
+static int fake_frozen;
 
 uint32_t host_readl(uintptr_t addr)
 {
     uint32_t off = (uint32_t)(addr - (uintptr_t)fake_regs);
+    /* A real counter never holds still: each read of the low word advances it
+     * by one, which is also what makes timer_init() able to tell a working
+     * timer from a wrong base address. */
+    if (off == 0x000 && !fake_frozen)
+        fake_counter++;
     if (off == 0x000)
         return (uint32_t)(fake_counter & 0xFFFFFFFFu);
     if (off == 0x004)
@@ -36,6 +42,11 @@ static void advance_us(unsigned long us)
     fake_counter += (uint64_t)us * (TIMER_FREQ_HZ / 1000000u);
 }
 
+/* The fake must count while timer_init() is running, like the real one. */
+static int fake_running;
+
+uint32_t host_readl(uintptr_t addr);
+
 #define CHECK(cond, msg) do { \
     if (!(cond)) { printf("FAIL: %s\n", msg); failures++; } \
     else printf("  ok   %s\n", msg); \
@@ -50,11 +61,13 @@ int main(void)
 
     /* A counter that does not move means the base is wrong: time is then
      * reported as 0 rather than as a wrong value. */
+    fake_frozen = 1;
     fake_counter = 500;
     timer_init(base);
     CHECK(timer_now_us() == 0, "a frozen global timer reports no time");
 
     /* A counting timer gives a usable time base. */
+    fake_frozen = 0;
     fake_counter = 0;
     timer_init(base);
     advance_us(1000);

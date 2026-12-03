@@ -41,7 +41,8 @@
 #define PTIMER_ENABLE       (1u << 0)
 #define PTIMER_AUTORELOAD   (1u << 1)
 #define PTIMER_IRQ_ENABLE   (1u << 2)
-#define PTIMER_PRESCALE_256 (1u << 8)   /* [15:8] = 0xFF */
+/* The prescaler is a field, not a bit: [15:8] = 0xFF divides by 256. */
+#define PTIMER_PRESCALE_256 (0xFFu << 8)
 
 /* Global timer control */
 #define GTIMER_ENABLE       (1u << 0)
@@ -141,6 +142,12 @@ void timer_stop_tick(void)
 
 int timer_handle_irq(void)
 {
+    /* The status bit stays set while the timer is enabled, so it cannot tell
+     * "this tick" from "the timer exists". A tick is only counted when the
+     * timer is actually running: that is what makes a spurious interrupt a
+     * no-op instead of a silent tick. */
+    if (!(rd(PTIMER_CONTROL) & PTIMER_ENABLE))
+        return 0;
     if (rd(PTIMER_STATUS) & 1) {
         wr(PTIMER_STATUS, 1);       /* write 1 to clear */
         g_ticks++;
