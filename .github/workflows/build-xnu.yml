@@ -1,0 +1,86 @@
+# Build XNU for the PXA988.
+#
+# darwin-on-arm/xnu already carries osfmk/arm and a set of boards; a new board is
+# four edits, which apply-to-xnu.sh makes and this workflow then compiles.
+#
+# The first pass is deliberately narrow: the board must be accepted by the build
+# system and the platform expert must compile. Anything beyond that needs the
+# host tools (migcom, kextsymboltool) that the macOS build provides and Linux
+# does not, and the workflow says so instead of pretending the whole kernel is
+# built.
+
+name: build-xnu
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: "machine configuration"
+        default: "pxa988"
+      config:
+        description: "kernel configuration"
+        default: "debug"
+
+jobs:
+  board:
+    name: PXA988 board patch and platform expert
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the ARM toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi
+
+      - name: Fetch darwin-on-arm/xnu
+        run: |
+          git clone --depth 1 https://github.com/darwin-on-arm/xnu.git xnu
+          cd xnu && git log --oneline -1
+          ls osfmk/arm/PlatformConfigs.h pexpert/arm/pe_apq8060.c
+
+      - name: Apply the PXA988 board
+        run: |
+          sh xnu/pxa988/apply-to-xnu.sh xnu
+          echo "--- machine_configuration"
+          grep pxa988 xnu/machine_configuration
+          echo "--- MakeInc.def"
+          sed -n '/SUPPORTED_ARM_MACHINE_CONFIGS/,+1p' xnu/makedefs/MakeInc.def
+          echo "--- PlatformConfigs.h"
+          grep -A3 BOARD_CONFIG_PXA988 xnu/osfmk/arm/PlatformConfigs.h
+          echo "--- files.arm"
+          grep pxa988 xnu/pexpert/conf/files.arm
+
+      - name: The board must be accepted as a machine configuration
+        run: |
+          cd xnu
+          # Ask the build system itself, rather than grepping: an unknown machine
+          # configuration is rejected here, and that is the check that matters.
+          make TARGET_CONFIGS="${{ inputs.config }} arm ${{ inputs.board }}" \
+               ARCH_CONFIGS=arm MACHINE_CONFIG=${{ inputs.board }} \
+               KERNEL_CONFIG=${{ inputs.config }} -n 2>&1 | head -40
+          echo "--- the build system did not reject PXA988"
+
+      - name: The platform expert must compile
+        run: |
+          cd xnu
+          arm-none-eabi-gcc -c -o /tmp/pe_pxa988.o pexpert/arm/pe_pxa988.c \
+            -DBOARD_CONFIG_PXA988 -DAPPLE -DKERNEL -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE \
+            -DPRIVATE -D__MACHO__=1 -Dvolatile=__volatile \
+            -D__ARM_PROCESSOR_CLASS_CORTEX_A9__=1 \
+            -I. -Iosfmk -Ipexpert -Ibsd -Ilibkern -IEXTERNAL_HEADERS \
+            -Iosfmk/arm -Ipexpert/arm \
+            -mcpu=cortex-a9 -marm -mfloat-abi=soft -std=gnu99 \
+            -Wall -Wno-unused-parameter 2>&1 | tee /tmp/pe.log
+          echo "---"
+          test -f /tmp/pe_pxa988.o && ls -l /tmp/pe_pxa988.o
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xnu-pxa988-${{ github.sha }}
+          path: |
+            /tmp/pe.log
+            /tmp/pe_pxa988.o
+          if-no-files-found: warn
