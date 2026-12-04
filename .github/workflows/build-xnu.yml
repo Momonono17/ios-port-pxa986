@@ -85,6 +85,15 @@ jobs:
           #define ppnum_to_page_index(p) (p)
           #endif
           HDR
+          cat > osfmk/task_swapper.h <<'HDR'
+          #ifndef _TASK_SWAPPER_H_
+          #define _TASK_SWAPPER_H_
+          /* No swap file on this board. */
+          #define task_swapper_init(any) do { } while (0)
+          #define task_swapper_task_alloc(any) do { } while (0)
+          #define task_swapper_task_free(any) do { } while (0)
+          #endif
+          HDR
           arm-none-eabi-gcc -c -o /tmp/pe_pxa988.o pexpert/arm/pe_pxa988.c \
             -DBOARD_CONFIG_PXA988 -DAPPLE -DKERNEL -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE \
             -DPRIVATE -D__MACHO__=1 -Dvolatile=__volatile \
