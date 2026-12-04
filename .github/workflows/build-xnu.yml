@@ -35,25 +35,27 @@ jobs:
 
       - name: Fetch darwin-on-arm/xnu
         run: |
-          git clone --depth 1 https://github.com/darwin-on-arm/xnu.git xnu
-          cd xnu && git log --oneline -1
+          git clone --depth 1 https://github.com/darwin-on-arm/xnu.git /tmp/xnu
+          cd /tmp/xnu && git log --oneline -1
           ls osfmk/arm/PlatformConfigs.h pexpert/arm/pe_apq8060.c
 
       - name: Apply the PXA988 board
         run: |
-          sh xnu/pxa988/apply-to-xnu.sh xnu
+          # /tmp/xnu, not ./xnu: this repository has a directory of that name,
+          # and cloning over it fails.
+          sh xnu/pxa988/apply-to-xnu.sh /tmp/xnu
           echo "--- machine_configuration"
-          grep pxa988 xnu/machine_configuration
+          grep pxa988 /tmp/xnu/machine_configuration
           echo "--- MakeInc.def"
-          sed -n '/SUPPORTED_ARM_MACHINE_CONFIGS/,+1p' xnu/makedefs/MakeInc.def
+          sed -n '/SUPPORTED_ARM_MACHINE_CONFIGS/,+1p' /tmp/xnu/makedefs/MakeInc.def
           echo "--- PlatformConfigs.h"
-          grep -A3 BOARD_CONFIG_PXA988 xnu/osfmk/arm/PlatformConfigs.h
+          grep -A3 BOARD_CONFIG_PXA988 /tmp/xnu/osfmk/arm/PlatformConfigs.h
           echo "--- files.arm"
-          grep pxa988 xnu/pexpert/conf/files.arm
+          grep pxa988 /tmp/xnu/pexpert/conf/files.arm
 
       - name: The board must be accepted as a machine configuration
         run: |
-          cd xnu
+          cd /tmp/xnu
           # Ask the build system itself, rather than grepping: an unknown machine
           # configuration is rejected here, and that is the check that matters.
           make TARGET_CONFIGS="${{ inputs.config }} arm ${{ inputs.board }}" \
@@ -63,7 +65,7 @@ jobs:
 
       - name: The platform expert must compile
         run: |
-          cd xnu
+          cd /tmp/xnu
           arm-none-eabi-gcc -c -o /tmp/pe_pxa988.o pexpert/arm/pe_pxa988.c \
             -DBOARD_CONFIG_PXA988 -DAPPLE -DKERNEL -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE \
             -DPRIVATE -D__MACHO__=1 -Dvolatile=__volatile \
