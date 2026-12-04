@@ -26,8 +26,10 @@
 #include <pexpert/arm/boot.h>
 
 #include <machine/machine_routines.h>
+#include <arm/machine_routines.h>
 
 #include <vm/pmap.h>
+#include <vm/vm_page.h>
 #include <arm/pmap.h>
 
 #include "pxa988.h"
@@ -252,8 +254,6 @@ void PXA988_timer_enabled(int enable)
     if (enable) {
         HwReg(gPXA988TimerBase + PXA988_A9_TIMER_LOAD) = (uint32_t)clock_decrementer;
         HwReg(gPXA988TimerBase + PXA988_A9_TIMER_CTRL) = 0x1;  /* enable, no IRQ */
-        /* The private timer's interrupt is a PPI: enable it on the CPU side. */
-        HwReg(gPXA988GICCPUBase + 0x10) = 0xffffffff;          /* GIC_CPU_PRIMASK */
     } else {
         HwReg(gPXA988TimerBase + PXA988_A9_TIMER_CTRL) = 0;
         barrier();
