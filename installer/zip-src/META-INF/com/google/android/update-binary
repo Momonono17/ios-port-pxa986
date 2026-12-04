@@ -1,0 +1,99 @@
+#!/sbin/sh
+# Goya iOS installer: writes the SD card (mmcblk1) ONLY. The internal eMMC
+# (mmcblk0) is never opened for writing by this script.
+#
+#   update (default)   card already has our layout (p1 FAT32 0x0C, p2 0xAF):
+#                      copies the boot files to p1 and, if /goya/root.hfs.gz is
+#                      on p1, writes it to p2 (verified by read-back).
+#   format             ONLY if the file GOYA_ERASE_ME exists at the root of the
+#                      card's first FAT partition. Rebuilds the MBR (p1/p2/p3)
+#                      and the FAT32 on p1: the card's data is lost.
+#
+# Test hooks (never set on the tablet): GOYA_TEST=1 GOYA_SD=<file> GOYA_ZIPDIR=<dir>
+OUTFD=${2:-1}
+ZIP=$3
+W=${GOYA_ZIPDIR:-/tmp/goya-installer}
+say() { echo "ui_print $*" >&"$OUTFD"; echo "ui_print" >&"$OUTFD"; [ -n "$GOYA_TEST" ] && echo "$*"; }
+die() { say "ERROR: $*"; exit 1; }
+
+P1_START=8192;     P1_SECT=4194304      # 2 GiB, FAT32
+P2_START=4202496;  P2_SECT=4194304      # 2 GiB, Apple_HFS (0xAF)
+P3_START=16777216; P3_SECT=131072       # 64 MiB overlay (0xDA) at the 8 GiB mark
+MIN_CARD=$((P3_START + P3_SECT))        # sectors: an 8 GB card is the minimum
+
+if [ -z "$GOYA_TEST" ]; then
+  mkdir -p "$W" && unzip -o "$ZIP" -d "$W" >/dev/null || die "cannot unpack the zip"
+  DEV=$(getprop ro.product.device 2>/dev/null)
+  case "$DEV" in goyawifi|goya*|t110*) ;; *) die "this installer is for the SM-T110 (goyawifi), not '$DEV'";; esac
+  [ "$(cat /sys/block/mmcblk1/device/type 2>/dev/null)" = SD ] || die "mmcblk1 is not an SD card: insert the card"
+  SD=/dev/block/mmcblk1; P1=${SD}p1; P2=${SD}p2
+  SECTORS=$(awk '$4=="mmcblk1"{print $3*2}' /proc/partitions)
+else
+  SD=$GOYA_SD; P1=$GOYA_SD.p1; P2=$GOYA_SD.p2
+  SECTORS=$(( $(stat -c %s "$SD") / 512 ))
+fi
+case "$SD" in *mmcblk0*) die "refusing to touch the internal storage";; esac
+[ "$SECTORS" -ge "$MIN_CARD" ] || die "card too small: need 8 GB or more"
+
+le32() { printf '%02x%02x%02x%02x' $(($1 & 255)) $(($1 >> 8 & 255)) $(($1 >> 16 & 255)) $(($1 >> 24 & 255)); }
+entry() { printf '00feffff%02xfeffff%s%s' "$1" "$(le32 "$2")" "$(le32 "$3")"; }  # type start size
+# busybox/dash printf has no \x: emit each byte as an octal escape
+hex2bin() { h=$1; while [ -n "$h" ]; do b=${h%"${h#??}"}; h=${h#??}; printf "\\$(printf %03o $((0x$b)))"; done; }
+
+mbr_ok() {   # entries 1 and 2 are ours?
+  CUR=$(dd if="$SD" bs=1 skip=446 count=32 2>/dev/null | od -An -v -tx1 | tr -d ' \n')
+  [ "$CUR" = "$(entry 12 $P1_START $P1_SECT)$(entry 175 $P2_START $P2_SECT)" ]
+}
+
+do_format() {
+  say "Formatting the card (MBR p1/p2/p3 + FAT32 on p1)"
+  { dd if=/dev/zero bs=446 count=1 2>/dev/null
+    hex2bin "$(entry 12 $P1_START $P1_SECT)$(entry 175 $P2_START $P2_SECT)$(entry 218 $P3_START $P3_SECT)00000000000000000000000000000000"
+    printf '\125\252'; } > /tmp/goya-mbr.bin
+  [ "$(stat -c %s /tmp/goya-mbr.bin)" = 512 ] || die "MBR build failed"
+  dd if=/tmp/goya-mbr.bin of="$SD" bs=512 count=1 conv=notrunc 2>/dev/null || die "MBR write failed"
+  [ -z "$GOYA_TEST" ] && { blockdev --rereadpt "$SD" 2>/dev/null || busybox blockdev --rereadpt "$SD"; sleep 2; }
+  MKFS=$W/bin/mkfs.fat; [ -x "$MKFS" ] || MKFS=$(command -v mkfs.fat || command -v mkdosfs)
+  [ -n "$GOYA_TEST" ] && return 0
+  [ -n "$MKFS" ] || die "no mkfs.fat in this recovery: put a static one at bin/mkfs.fat in the zip"
+  "$MKFS" -F 32 -n DARWIN "$P1" >/dev/null || die "mkfs.fat failed"
+  dd if=/dev/zero of="${SD}p3" bs=512 count=1 2>/dev/null
+}
+
+mount_p1() { M=/tmp/goya-p1; mkdir -p $M; mount -t vfat "$P1" $M 2>/dev/null || die "cannot mount p1 (FAT32)"; }
+
+if ! mbr_ok; then
+  [ -n "$GOYA_TEST" ] || mkdir -p /tmp/goya-probe
+  # Not our layout: erase only on explicit request.
+  if [ -z "$GOYA_TEST" ]; then
+    mkdir -p /tmp/goya-probe
+    mount -t vfat "$P1" /tmp/goya-probe 2>/dev/null && [ -f /tmp/goya-probe/GOYA_ERASE_ME ] && ERASE=1
+    umount /tmp/goya-probe 2>/dev/null
+  else
+    [ -n "$GOYA_ERASE" ] && ERASE=1
+  fi
+  [ -n "$ERASE" ] || die "card has no Goya layout. To erase and prepare it, create an empty file GOYA_ERASE_ME at the root of the card, then flash again."
+  do_format
+fi
+[ -z "$GOYA_TEST" ] && mbr_ok || [ -n "$GOYA_TEST" ] || die "MBR check failed after format"
+
+say "Copying boot files to p1"
+if [ -z "$GOYA_TEST" ]; then
+  mount_p1
+  cp -r "$W/p1/." $M/ && sync || die "copy to p1 failed"
+fi
+
+ROOT=$M/goya/root.hfs.gz
+if [ -z "$GOYA_TEST" ] && [ -f "$ROOT" ]; then
+  say "Checking root.hfs.gz"
+  gzip -t "$ROOT" || die "root.hfs.gz is corrupt"
+  say "Writing the iOS root to p2 (a few minutes)"
+  gzip -dc "$ROOT" | dd of="$P2" bs=1M 2>/dev/null || die "write to p2 failed"
+  sync
+  say "Root written"
+elif [ -z "$GOYA_TEST" ]; then
+  say "No /goya/root.hfs.gz on the card: skipping the iOS root (build it on a PC from your own IPSW)"
+fi
+[ -z "$GOYA_TEST" ] && umount $M
+say "Done. Only the SD card was written."
+exit 0

@@ -339,6 +339,9 @@ jobs:
              timer/pxa986_apbtimer.c timer/tests/pxa986_apbtimer_test.c -o /tmp/t_apb
           /tmp/t_apb
 
+      - name: TWRP installer
+        run: sh installer/tests/installer_test.sh
+
       - name: GPIO / I2C / BT532 touch
         working-directory: drivers/xnu
         run: |
