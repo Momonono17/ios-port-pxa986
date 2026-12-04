@@ -94,6 +94,17 @@ jobs:
           #define task_swapper_task_free(any) do { } while (0)
           #endif
           HDR
+          # The user-space types the kernel prototypes use. The real build gets
+          # them from bsd/arm/types.h through its prefix header; here they are
+          # declared directly, because that header drags in its own int32_t and
+          # collides with the compiler's stdint.
+          cat > /tmp/pxa988_prefix.h <<'HDR'
+          #include <stddef.h>
+          typedef unsigned int   user_addr_t;
+          typedef unsigned int   user_size_t;
+          typedef int            user_ssize_t;
+          typedef int            user_long_t;
+          HDR
           arm-none-eabi-gcc -c -o /tmp/pe_pxa988.o pexpert/arm/pe_pxa988.c \
             -DBOARD_CONFIG_PXA988 -DAPPLE -DKERNEL -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE \
             -DPRIVATE -D__MACHO__=1 -Dvolatile=__volatile \
@@ -101,7 +112,7 @@ jobs:
             -D__LITTLE_ENDIAN__ -DPAGE_SIZE_FIXED \
             -Ilibsa -Iosfmk/libsa -Ipexpert/libsa \
             -I. -Iosfmk -Ipexpert -Ibsd -Ilibkern -Iiokit -Iosfmk/arm -Ipexpert/arm \
-            -DMACH_KERNEL_PRIVATE=1 -include stddef.h -include bsd/arm/types.h \
+            -DMACH_KERNEL_PRIVATE=1 -include /tmp/pxa988_prefix.h \
             -idirafter EXTERNAL_HEADERS \
             -mcpu=cortex-a9 -marm -mfloat-abi=soft -std=gnu99 \
             -Wall -Wno-unused-parameter 2>&1 | tee /tmp/pe.log
