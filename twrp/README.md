@@ -47,16 +47,42 @@ Ni HFS ni HFS+. Trois choses à ajouter, dans l'ordre :
    tree — à vérifier, c'est la voie la plus simple : le noyau monte, TWRP ne
    fait que lire).
 
-## 3. La voie la plus courte
+## 3. Le noyau : vérifié, et il n'a PAS HFS+
 
-Le noyau du device tree est un noyau Linux Android. S'il a `CONFIG_HFSPLUS_FS`,
-alors **TWRP peut monter la carte sans une ligne de code** : il suffit de
-l'entrée `recovery.fstab` et du `BoardConfig.mk`. C'est ce qu'il faut vérifier
-en premier — `grep HFSPLUS` dans le `.config` du noyau.
+Le `zImage` du device tree a été décompressé et lu (12 917 568 octets de noyau) :
 
-## 4. État
+```
+Linux version 4.19.325-goyawifi-recovery+
+hfsplus  0 occurrence
+HFS+     0 occurrence
+ext4   311 occurrences
+f2fs    59 occurrences
+vfat     3 occurrences
+```
+
+**Le noyau TWRP existant ne sait pas monter HFS+.** La voie « juste une ligne
+dans `recovery.fstab` » est donc fermée : il faut un noyau recompilé avec
+`CONFIG_HFSPLUS_FS=y` et `CONFIG_HFS_FS=y`.
+
+## 4. Ce qu'il faut donc faire
+
+| # | quoi | où |
+|---|---|---|
+| 1 | `CONFIG_HFSPLUS_FS=y`, `CONFIG_HFS_FS=y` | `kernel/` du device tree, `.config` + rebuild |
+| 2 | entrée fstab `/ios_root hfsplus /dev/block/mmcblk1p2` | `recovery.fstab` |
+| 3 | `TARGET_USERIMAGES_USE_HFSPLUS := true` | `BoardConfig.mk` |
+| 4 | helper de montage si `fs_mgr` ne connaît pas `hfsplus` | `system/core/fs_mgr` |
+
+Le point 4 est le vrai travail : AOSP n'a pas de `mount.hfsplus`. Deux chemins :
+- **le plus propre** : le noyau expose `hfsplus`, et `fs_mgr` monte par
+  `mount(2)` — il suffit d'ajouter le type à sa liste ;
+- **le plus rapide** : un helper FUSE qui lit la carte et la présente à TWRP
+  comme un dossier.
+
+## 5. État
 
 - device tree : trouvé, lu, tables de partitions récupérées ;
-- support HFS+ : **pas encore ajouté** ;
-- compilation : nécessite l'arbre AOSP/TWRP complet (≈ 50 Go), donc **en CI
-  Linux**, jamais sur le PC Windows.
+- noyau existant : **testé, HFS+ absent** ;
+- noyau HFS+ : à recompiler ;
+- compilation TWRP : arbre AOSP complet (≈ 50 Go), donc **en CI Linux**,
+  jamais sur le PC Windows.
