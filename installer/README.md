@@ -17,7 +17,7 @@ Minimum card: 8 GB.
 - **Update** (card already has this layout): copies `p1/` to the card; if `/goya/root.hfs.gz`
   is on p1 it is checked (`gzip -t`) and written to p2.
 - **Format**: only when an empty file `GOYA_ERASE_ME` is at the root of the card's first FAT
-  partition. Rebuilds the MBR and the FAT32 (needs `mkfs.fat` in the recovery or at `bin/mkfs.fat`
+  partition. Rebuilds the MBR and the FAT32 (uses the ready-made `p1-empty.img.gz` that `build-zip.sh` puts in the zip (falls back to `mkfs.fat`)
   in the zip). Everything on the card is lost.
 
 The iOS root filesystem is **not** in the zip: it comes from the user's own IPSW and key (Apple's

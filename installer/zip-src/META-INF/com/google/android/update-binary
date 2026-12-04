@@ -53,10 +53,14 @@ do_format() {
   [ "$(stat -c %s /tmp/goya-mbr.bin)" = 512 ] || die "MBR build failed"
   dd if=/tmp/goya-mbr.bin of="$SD" bs=512 count=1 conv=notrunc 2>/dev/null || die "MBR write failed"
   [ -z "$GOYA_TEST" ] && { blockdev --rereadpt "$SD" 2>/dev/null || busybox blockdev --rereadpt "$SD"; sleep 2; }
-  MKFS=$W/bin/mkfs.fat; [ -x "$MKFS" ] || MKFS=$(command -v mkfs.fat || command -v mkdosfs)
   [ -n "$GOYA_TEST" ] && return 0
-  [ -n "$MKFS" ] || die "no mkfs.fat in this recovery: put a static one at bin/mkfs.fat in the zip"
-  "$MKFS" -F 32 -n DARWIN "$P1" >/dev/null || die "mkfs.fat failed"
+  if [ -f "$W/p1-empty.img.gz" ]; then      # ready-made empty FAT32, no mkfs needed
+    gzip -dc "$W/p1-empty.img.gz" | dd of="$P1" bs=1M 2>/dev/null || die "writing p1 failed"
+  else
+    MKFS=$W/bin/mkfs.fat; [ -x "$MKFS" ] || MKFS=$(command -v mkfs.fat || command -v mkdosfs)
+    [ -n "$MKFS" ] || die "no p1-empty.img.gz in the zip and no mkfs.fat in this recovery"
+    "$MKFS" -F 32 -n DARWIN "$P1" >/dev/null || die "mkfs.fat failed"
+  fi
   dd if=/dev/zero of="${SD}p3" bs=512 count=1 2>/dev/null
 }
 
