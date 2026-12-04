@@ -27,3 +27,8 @@ userland/*/*.log
 *.dmg
 tools/ios6/*.ipsw
 build/
+
+# Test images live in test/, and the big ones are never committed
+test/*.img
+test/*.tar
+test/*.zip
