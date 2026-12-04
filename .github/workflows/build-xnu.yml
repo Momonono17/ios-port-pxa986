@@ -101,7 +101,7 @@ jobs:
             -D__LITTLE_ENDIAN__ -DPAGE_SIZE_FIXED \
             -Ilibsa -Iosfmk/libsa -Ipexpert/libsa \
             -I. -Iosfmk -Ipexpert -Ibsd -Ilibkern -Iiokit -Iosfmk/arm -Ipexpert/arm \
-            -idirafter EXTERNAL_HEADERS -D__STDC_HOSTED__=0 \
+            -idirafter EXTERNAL_HEADERS \
             -mcpu=cortex-a9 -marm -mfloat-abi=soft -std=gnu99 \
             -Wall -Wno-unused-parameter 2>&1 | tee /tmp/pe.log
           echo "---"
