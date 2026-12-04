@@ -135,6 +135,23 @@ def build_stock(kernel, cmdline="", name="", page=PAGE,
                  second_addr, tags_addr, os_version=0)
 
 
+def build_recovery(kernel, ramdisk=b"", cmdline="", name="recovery", page=PAGE,
+                   kernel_addr=KERNEL_ADDR, ramdisk_addr=RAMDISK_ADDR,
+                   second_addr=SECOND_ADDR, tags_addr=TAGS_ADDR,
+                   os_version=OS_VERSION):
+    """A recovery.img: the same v0 header as a boot.img, with the field Android
+    uses to tell the two apart set to "recovery".
+
+    The Android bootloader looks at `name` to decide whether an image is a boot
+    or a recovery one, so a recovery flashed as `boot` boots as a boot image and
+    never reaches the recovery path. Everything else -- header layout, page
+    padding, the id -- is identical, which is why this is a thin wrapper and not
+    a second format.
+    """
+    return build(kernel, ramdisk, b"", cmdline, name, page, kernel_addr,
+                 ramdisk_addr, second_addr, tags_addr, os_version=os_version)
+
+
 def parse(img, page_size=None):
     """Read a boot.img back into a dict. Used by the tests and by the CI to
     prove the file it produced can be read again.
@@ -180,6 +197,8 @@ def main(argv=None):
     ap.add_argument("--cmdline", default="", help="kernel command line")
     ap.add_argument("--name", default="pxa986-pe", help="image name (15 chars max)")
     ap.add_argument("--out", required=True, help="output boot.img")
+    ap.add_argument("--recovery", action="store_true",
+                    help="write a recovery.img: same header, name field 'recovery'")
     ap.add_argument("--check", action="store_true",
                     help="read the image back and print what is inside")
     args = ap.parse_args(argv)
@@ -189,7 +208,11 @@ def main(argv=None):
     second = open(args.second, "rb").read() if args.second else b""
 
     try:
-        img = build(kernel, ramdisk, second, args.cmdline, args.name)
+        if args.recovery:
+            img = build_recovery(kernel, ramdisk, args.cmdline,
+                                 args.name if args.name != "pxa986-pe" else "recovery")
+        else:
+            img = build(kernel, ramdisk, second, args.cmdline, args.name)
     except ValueError as e:
         print("ERROR:", e, file=sys.stderr)
         return 1
