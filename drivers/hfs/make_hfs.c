@@ -227,12 +227,20 @@ int make_hfs(const char *path, unsigned long long megabytes) {
     return 0;
 }
 
+/* Write a message to stderr, ignoring a failure the way the shell does: there is
+ * nowhere left to report it, and warn_unused_result must not be silenced with a
+ * cast that hides a real error on the file writes below. */
+static void complain(const char *msg, size_t len) {
+    if (write(2, msg, len) < 0)
+        return;
+}
+
 /* Standalone: make_hfs <image> <size in MiB> */
 int main(int argc, char **argv) {
     unsigned long long mb;
     if (argc != 3) {
         static const char usage[] = "usage: make_hfs <image> <size_mb>\n";
-        write(2, usage, sizeof usage - 1);
+        complain(usage, sizeof usage - 1);
         return 1;
     }
     mb = 0;
@@ -240,12 +248,12 @@ int main(int argc, char **argv) {
         mb = mb * 10 + (unsigned long long)(*p - '0');
     if (mb == 0) {
         static const char bad[] = "size must be a positive number of MiB\n";
-        write(2, bad, sizeof bad - 1);
+        complain(bad, sizeof bad - 1);
         return 1;
     }
     if (make_hfs(argv[1], mb) != 0) {
         static const char err[] = "make_hfs: could not write the volume\n";
-        write(2, err, sizeof err - 1);
+        complain(err, sizeof err - 1);
         return 1;
     }
     return 0;
