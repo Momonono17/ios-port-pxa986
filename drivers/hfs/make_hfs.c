@@ -101,6 +101,17 @@ static void build_header_node(unsigned long root_node, unsigned long leaf_record
     put_be32(h + 54, 0);                      /* reserved3[3] */
 }
 
+/* HFSPlusForkData: logicalSize, clumpSize, totalBlocks, then eight extents.
+ * An empty fork is all zeros, which is what the attributes and startup forks
+ * are on a volume with no files. */
+static void put_fork(unsigned char *p, unsigned long start, unsigned long count) {
+    put_be64(p + 0, 0);                        /* logicalSize */
+    put_be32(p + 8, 0);                        /* clumpSize */
+    put_be32(p + 12, count);                   /* totalBlocks */
+    put_extent(p + 16, start, count);          /* extent[0] */
+    /* extent[1..7] stay zero: one extent is all these files need. */
+}
+
 /* ------------------------------------------------------------ volume header */
 
 static void build_volume_header(unsigned char *vh, unsigned long long blocks,
@@ -131,27 +142,27 @@ static void build_volume_header(unsigned char *vh, unsigned long long blocks,
 
     /* finderInfo[8]: nothing set, a blank volume. */
 
-    /* The five forks, 80 bytes each, at offset 112. */
-    /* allocationFile: the bitmap of used blocks. */
-    put_be64(vh + 112, 0);                     /* logicalSize */
-    put_be32(vh + 120, 0);                     /* clumpSize */
-    put_be32(vh + 124, alloc_count);           /* totalBlocks */
-    put_extent(vh + 128, alloc_start, alloc_count);
+    /* The five forks, 80 bytes each, from offset 112:
+     *
+     *   offset  fork
+     *   112     allocationFile   (the bitmap of used blocks)
+     *   192     extentsFile
+     *   272     catalogFile
+     *   352     attributesFile
+     *   432     startupFile
+     *
+     * HFSPlusForkData is logicalSize (8), clumpSize (4), totalBlocks (4) and
+     * eight extents (8 bytes each), so the extents start 16 bytes into a fork
+     * and the next fork starts 80 bytes after the previous one. Writing a fork
+     * at 128 instead of 112 + 16 puts it 16 bytes late -- which is exactly the
+     * shift the host test caught: the catalog's start block read as 3.
+     */
+    put_fork(vh + 112, alloc_start, alloc_count);
+    put_fork(vh + 192, extents_start, extents_count);
+    put_fork(vh + 272, catalog_start, catalog_count);
+    put_fork(vh + 352, 0, 0);                  /* attributesFile: empty */
+    put_fork(vh + 432, 0, 0);                  /* startupFile: empty */
 
-    /* extentsFile. */
-    put_be64(vh + 192, 0);
-    put_be32(vh + 200, 0);
-    put_be32(vh + 204, extents_count);
-    put_extent(vh + 208, extents_start, extents_count);
-
-    /* catalogFile. */
-    put_be64(vh + 272, 0);
-    put_be32(vh + 280, 0);
-    put_be32(vh + 284, catalog_count);
-    put_extent(vh + 288, catalog_start, catalog_count);
-
-    /* attributesFile: empty, no extents. */
-    /* startupFile: empty, no extents. */
     (void)total_nodes;
 }
 
