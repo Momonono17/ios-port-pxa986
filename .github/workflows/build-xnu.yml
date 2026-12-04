@@ -94,6 +94,16 @@ jobs:
           #define task_swapper_task_free(any) do { } while (0)
           #endif
           HDR
+          # cputypes.h is written by the build from the machine configuration;
+          # here it is the ARM one, which is what this board is.
+          cat > osfmk/cputypes.h <<'HDR'
+          #ifndef _CPUTYPES_H_
+          #define _CPUTYPES_H_
+          #include <mach/machine.h>
+          #define CPU_TYPE         CPU_TYPE_ARM
+          #define CPU_SUBTYPE      CPU_SUBTYPE_ARM_V7F   /* Cortex-A9 */
+          #endif
+          HDR
           # The user-space types the kernel prototypes use. The real build gets
           # them from bsd/arm/types.h through its prefix header; here they are
           # declared directly, because that header drags in its own int32_t and
