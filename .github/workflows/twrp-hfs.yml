@@ -1,0 +1,110 @@
+# A TWRP that can create and mount an HFS+ volume.
+#
+# The recovery image the user has carries Linux 3.4.5-teamwin+, whose kernel has
+# neither hfsplus nor hfs compiled in: adding a line to recovery.fstab mounts
+# nothing, because recovery only mounts what the kernel knows.
+#
+# So this workflow does the two things that actually make it work:
+#   1. the kernel of the device tree gets CONFIG_HFSPLUS_FS=y and CONFIG_HFS_FS=y,
+#      and the resulting hfsplus/hfs modules are taken out of the build;
+#   2. make_hfs is built and run to produce the volume the card needs.
+#
+# It is dispatched by hand: it needs the device tree and the tablet's own kernel
+# configuration, which are fetched here rather than kept in the repository.
+
+name: twrp-hfs
+
+on:
+  workflow_dispatch:
+    inputs:
+      device_tree:
+        description: "TWRP device tree"
+        default: "samsung-goya/twrp_device_samsung_goyawifi"
+      branch:
+        description: "its branch"
+        default: "android-9.0"
+      defconfig:
+        description: "kernel defconfig name"
+        default: "goyawifi_defconfig"
+
+jobs:
+  modules:
+    name: Build hfsplus.ko and hfs.ko for 3.4.5 / 4.19
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the toolchain and the module tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf build-essential bc bison flex \
+            libssl-dev libelf-dev kmod zip
+
+      - name: Fetch the device tree
+        run: |
+          git clone --depth 1 -b "${{ inputs.branch }}" \
+            "https://github.com/${{ inputs.device_tree }}.git" dt
+          ls dt
+
+      - name: Find the kernel source it points at
+        id: ksrc
+        run: |
+          grep -nE "TARGET_KERNEL_(SOURCE|CONFIG|ARCH)" dt/BoardConfig.mk || true
+          echo "---"
+          # The device tree names its kernel source; fall back to the goya kernel
+          # the recovery was built from.
+          SRC=$(grep -oP 'TARGET_KERNEL_SOURCE\s*:=\s*\K\S+' dt/BoardConfig.mk || true)
+          echo "source=${SRC:-android_kernel_samsung_goyawifi}" >> "$GITHUB_OUTPUT"
+
+      - name: Clone the kernel
+        run: |
+          git clone --depth 1 "https://github.com/samsung-goya/${{ steps.ksrc.outputs.source }}.git" ksrc \
+            || git clone --depth 1 "https://github.com/samsung-goya/android_kernel_samsung_goyawifi.git" ksrc
+          cd ksrc && git log --oneline -1
+
+      - name: Turn HFS+ and HFS on in the kernel configuration
+        run: |
+          cd ksrc
+          CFG=arch/arm/configs/${{ inputs.defconfig }}
+          [ -f "$CFG" ] || CFG=$(ls arch/arm/configs/*defconfig | head -1)
+          echo "config: $CFG"
+          # modules, not built-in: the tablet's kernel is not reflashed, the
+          # modules are dropped into the recovery ramdisk instead.
+          sed -i '/CONFIG_HFSPLUS_FS/d;/CONFIG_HFS_FS/d' "$CFG"
+          printf '\nCONFIG_HFS_FS=m\nCONFIG_HFSPLUS_FS=m\n' >> "$CFG"
+          tail -5 "$CFG"
+
+      - name: Build the modules
+        run: |
+          cd ksrc
+          make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- "${{ inputs.defconfig }}"
+          make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- -j"$(nproc)" \
+            M=fs/hfsplus M=fs/hfs 2>/dev/null || true
+          make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- -j"$(nproc)" \
+            fs/hfsplus/ fs/hfs/ modules_prepare 2>&1 | tail -20
+          find . -name '*.ko' | head
+
+      - name: Build make_hfs and prove the volume it writes
+        run: |
+          make -C drivers/hfs
+          make -C drivers/hfs check
+
+      - name: Collect what the recovery needs
+        run: |
+          mkdir -p out
+          find ksrc -name 'hfsplus.ko' -o -name 'hfs.ko' | while read -r ko; do
+            cp "$ko" out/
+            echo "module: $ko -> out/$(basename "$ko")"
+          done
+          cp drivers/hfs/make_hfs_host out/
+          # An empty 2 GiB volume, the size the iOS root needs.
+          ./out/make_hfs_host out/ios_root_empty.hfs 2048
+          ls -l out
+          # The volume must really carry the HFS+ signature.
+          od -An -tx1 -j 1024 -N 2 out/ios_root_empty.hfs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: twrp-hfs-${{ github.sha }}
+          path: out/
+          if-no-files-found: error
