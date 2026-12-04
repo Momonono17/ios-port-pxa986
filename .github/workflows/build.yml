@@ -120,6 +120,12 @@ jobs:
           make CROSS=arm-none-eabi- >/dev/null
 
       # The launcher: the home screen, drawn on the framebuffer.
+      - name: Build make_hfs and check the volume it writes
+        run: |
+          make -C drivers/hfs make_hfs
+          ls -l drivers/hfs/make_hfs
+          make -C drivers/hfs check HOSTCC=gcc
+
       - name: Build userland ui
         run: |
           cd userland/ui
@@ -290,6 +296,7 @@ jobs:
             userland/ui/ui-build.log
             pe-pxa986/pe.elf
             pe-pxa986/build.log
+            drivers/hfs/make_hfs
           if-no-files-found: error
 
   host-tests:
