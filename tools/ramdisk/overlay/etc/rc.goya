@@ -1,0 +1,8 @@
+#!/bin/sh
+# Goya bring-up report, run at the end of /etc/rc.boot. Output goes to the console.
+echo "=== goya: boot report ==="
+uname -a
+sysctl hw.ncpu hw.physmem hw.memsize 2>/dev/null
+mount
+ls /dev | head -40
+echo "=== goya: end ==="
