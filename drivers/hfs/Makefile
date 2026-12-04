@@ -17,7 +17,7 @@ make_hfs_host: make_hfs.c
 	$(HOSTCC) $(CFLAGS) -o $@ $<
 
 check: make_hfs_host
-	./tests/check_volume.sh ./make_hfs_host
+	sh ./tests/check_volume.sh ./make_hfs_host
 
 clean:
 	rm -f make_hfs_host
