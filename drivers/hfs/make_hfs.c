@@ -67,18 +67,6 @@ static void put_extent(unsigned char *p, unsigned long start, unsigned long coun
 
 static unsigned char node[NODE_SIZE];
 
-/* An empty leaf node: kind -1 (leaf), height 1, no records, linked to itself. */
-static void build_empty_leaf(unsigned node_number) {
-    memset(node, 0, sizeof node);
-    put_be32(node + 0, 0);                    /* fLink: first and only leaf */
-    put_be32(node + 4, 0);                    /* bLink */
-    node[8] = (unsigned char)0xFF;            /* kind: -1, a leaf */
-    node[9] = 1;                              /* height */
-    put_be16(node + 10, 0);                   /* numRecords */
-    put_be16(node + 12, 0);                   /* reserved */
-    (void)node_number;
-}
-
 /* A header node: kind 1, height 0, three records (header, user, map). */
 static void build_header_node(unsigned long root_node, unsigned long leaf_records,
                               unsigned long total_nodes) {
