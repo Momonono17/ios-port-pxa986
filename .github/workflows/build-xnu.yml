@@ -70,8 +70,7 @@ jobs:
             -DBOARD_CONFIG_PXA988 -DAPPLE -DKERNEL -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE \
             -DPRIVATE -D__MACHO__=1 -Dvolatile=__volatile \
             -D__ARM_PROCESSOR_CLASS_CORTEX_A9__=1 \
-            -I. -Iosfmk -Ipexpert -Ibsd -Ilibkern -IEXTERNAL_HEADERS \
-            -Iosfmk/arm -Ipexpert/arm \
+            -I. -Iosfmk -Ipexpert -Ibsd -Ilibkern -IEXTERNAL_HEADERS -Iiokit -Iosfmk/arm -Ipexpert/arm \
             -mcpu=cortex-a9 -marm -mfloat-abi=soft -std=gnu99 \
             -Wall -Wno-unused-parameter 2>&1 | tee /tmp/pe.log
           echo "---"
