@@ -25,8 +25,9 @@ BS=$(dd if="$IMG" bs=1 skip=1064 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n'
 TB=$(dd if="$IMG" bs=1 skip=1068 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')
 [ "$TB" = "00000800" ] || { echo "FAIL: totalBlocks $TB, expected 00000800"; exit 1; }
 
-# The catalog fork's first extent: start block at 1024+128, count at 1024+132.
-CS=$(dd if="$IMG" bs=1 skip=1152 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')
+# The catalog fork's first extent: the fork starts at 1024+272, its extent[0]
+# starts 16 bytes in, so the start block is at 1024+288.
+CS=$(dd if="$IMG" bs=1 skip=$((1024+288)) count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')
 [ "$CS" = "00000001" ] || { echo "FAIL: catalog start $CS, expected 00000001"; exit 1; }
 
 # The allocation bitmap's first byte: blocks 0..3 marked used.
