@@ -122,9 +122,8 @@ jobs:
       # The launcher: the home screen, drawn on the framebuffer.
       - name: Build make_hfs and check the volume it writes
         run: |
-          make -C drivers/hfs make_hfs
-          ls -l drivers/hfs/make_hfs
-          make -C drivers/hfs check HOSTCC=gcc
+          make -C drivers/hfs
+          make -C drivers/hfs check
 
       - name: Build userland ui
         run: |
@@ -296,7 +295,7 @@ jobs:
             userland/ui/ui-build.log
             pe-pxa986/pe.elf
             pe-pxa986/build.log
-            drivers/hfs/make_hfs
+            drivers/hfs/make_hfs_host
           if-no-files-found: error
 
   host-tests:
