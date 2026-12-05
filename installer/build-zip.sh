@@ -11,6 +11,8 @@ cd "$(dirname "$0")"
 OUT=${1:-goya-ios-installer.zip}; case "$OUT" in /*) ;; *) OUT=$(pwd)/$OUT;; esac
 B=../build
 rm -rf /tmp/zipbuild && cp -r zip-src /tmp/zipbuild
+# default: a card that is not ours is erased with no marker file and no typing (NO_FORCE_ERASE=1 to require GOYA_ERASE_ME)
+[ -z "$NO_FORCE_ERASE" ] && : > /tmp/zipbuild/force-erase
 [ -d $B/p1 ] && cp -r $B/p1/. /tmp/zipbuild/p1/
 [ -f $B/boot/boot.img ] && mkdir -p /tmp/zipbuild/boot && cp $B/boot/boot.img /tmp/zipbuild/boot/
 [ -f $B/ramdisk/ramdisk.dmg ] && cp $B/ramdisk/ramdisk.dmg /tmp/zipbuild/p1/darwin/

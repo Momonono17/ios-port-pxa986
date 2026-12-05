@@ -96,7 +96,7 @@ if ! mbr_ok; then
     mkdir -p /tmp/goya-probe
     mount -t vfat "$P1" /tmp/goya-probe 2>/dev/null && [ -f /tmp/goya-probe/GOYA_ERASE_ME ] && ERASE=1
     umount /tmp/goya-probe 2>/dev/null
-    [ -n "$GOYA_FORCE_ERASE" ] && ERASE=1   # bypass: no marker file needed
+    { [ -n "$GOYA_FORCE_ERASE" ] || [ -f "$W/force-erase" ]; } && ERASE=1   # bypass: no marker file needed
   else
     [ -n "$GOYA_ERASE" ] && ERASE=1
   fi
