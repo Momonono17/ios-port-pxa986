@@ -121,6 +121,8 @@ gdboot_atags:
     .word   0
 gdboot_kernel_entry:
     .word   0
+gdboot_entry_phys:
+    .word   0
 gdboot_status:
     .word   0                  /* 0 = nothing done, 1 = ok, 2 = bad magic, ... */
 
@@ -201,7 +203,10 @@ gdboot_magic_ok:
     ldr     r2, [r4]                    /* entry_virt */
     mov     r0, r5                      /* kernel */
     mvn     r1, #0                      /* size unknown: the C code bounds-checks nothing past it */
-    bl      gdload                      /* r0 = boot_args, r1 = entry (physical) */
+    ldr     r3, =gdboot_entry_phys
+    bl      gdload                      /* r0 = boot_args; the physical entry is stored through r3 */
+    ldr     r1, =gdboot_entry_phys
+    ldr     r1, [r1]
     cmp     r0, #0
     beq     gdboot_load_failed
 

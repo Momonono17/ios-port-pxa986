@@ -66,11 +66,12 @@ static void tick(int row, u32 i, u32 colour)
 /* In: kernel = address of the Mach-O in memory, size = its size in the file,
  *     cmdline = boot-args string.
  * Out: r0 = boot_args (physical), r1 = kernel entry (physical); 0,0 on error. */
-struct handoff { u32 args, entry; };
 
-struct handoff gdload(const u8 *kernel, u32 size, u32 entry_virt)
+/* Returns boot_args (physical) or 0; the physical entry goes through *entry_phys.
+ * (A struct return would be passed by hidden pointer in r0 and shift every argument.) */
+u32 gdload(const u8 *kernel, u32 size, u32 entry_virt, u32 *entry_phys)
 {
-    struct handoff bad = { 0, 0 };
+    const u32 bad = 0;
     const struct mach_header *mh = (const struct mach_header *)kernel;
     const u8 *lc = kernel + sizeof(*mh);
     u32 lo = 0xFFFFFFFFu, hi = 0, i;
@@ -142,6 +143,6 @@ struct handoff gdload(const u8 *kernel, u32 size, u32 entry_virt)
     for (i = 0; i < sizeof(line); i++) a->CommandLine[i] = line[i];
     stage(7, BLUE);                                    /* about to enter the kernel */
 
-    struct handoff ok = { argsp, PHYS_BASE + (entry_virt - VIRT_BASE) };
-    return ok;
+    *entry_phys = PHYS_BASE + (entry_virt - VIRT_BASE);
+    return argsp;
 }
