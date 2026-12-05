@@ -34,8 +34,15 @@ MIN_CARD=$((P3_START + P3_SECT))        # sectors: 4.13 GiB, about 4.5 GB on the
 
 if [ -z "$GOYA_TEST" ]; then
   mkdir -p "$W" && unzip -o "$ZIP" -x 'rootfs/*' -d "$W" >/dev/null || die "cannot unpack the zip"
+  # Android recoveries have getprop; the postmarketOS recovery does not (busybox only): use the
+  # device tree model there. If neither says anything, the SD-card check below still applies.
   DEV=$(getprop ro.product.device 2>/dev/null)
-  case "$DEV" in goyawifi|goya*|t110*) ;; *) die "this installer is for the SM-T110 (goyawifi), not '$DEV'";; esac
+  [ -n "$DEV" ] || DEV=$(tr -d '\0' < /proc/device-tree/model 2>/dev/null)
+  case "$DEV" in
+    "") say "warning: cannot read the device name, going on" ;;
+    *[Gg]oya*|*[Tt]110*|*SM-T110*|*[Tt]ab*3*[Ll]ite*) ;;
+    *) die "this installer is for the SM-T110 (goyawifi), not '$DEV'" ;;
+  esac
   [ "$(cat /sys/block/mmcblk1/device/type 2>/dev/null)" = SD ] || die "mmcblk1 is not an SD card: insert the card"
   SD=/dev/block/mmcblk1; P1=${SD}p1; P2=${SD}p2
   BOOT_DEV=/dev/block/platform/sdhci-pxav3.2/by-name/KERNEL
@@ -92,6 +99,9 @@ if ! mbr_ok; then
   else
     [ -n "$GOYA_ERASE" ] && ERASE=1
   fi
+  if [ -n "$ERASE" ] && [ -z "$GOYA_TEST" ] && df "$ZIP" 2>/dev/null | tail -1 | grep -q mmcblk1; then
+    die "this zip is on the card that would be erased: copy it to the tablet's internal storage first"
+  fi
   [ -n "$ERASE" ] || die "card has no Goya layout. To erase and prepare it, create an empty file GOYA_ERASE_ME at the root of the card, then flash again."
   do_format
 fi
@@ -140,4 +150,5 @@ if [ -f "$W/boot/boot.img" ]; then
   say "Boot partition verified"
 fi
 say "Done."
+[ -n "$GOYA_REBOOT" ] && { say "Rebooting"; sync; reboot; }
 exit 0

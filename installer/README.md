@@ -34,3 +34,10 @@ The iOS root filesystem is **not** in the zip: it comes from the user's own IPSW
 files are not redistributed). Build `root.hfs.gz` on a PC, copy it to `\goya\` on the card, flash.
 
 `./build-zip.sh` builds the zip; files from `../build/p1/` are added to `p1/`.
+
+## From the postmarketOS recovery (busybox, no TWRP)
+
+`sh install.sh goya-ios-installer.zip [reboot]` runs the same installer in any busybox shell. It needs `unzip`,
+`gzip`, `dd`, `cmp` and `od`. Without `getprop` the device is checked through `/proc/device-tree/model`.
+Copy the zip to the tablet's internal storage when the card is to be erased (the card is vfat, so a zip can
+also sit on it for a plain update).
