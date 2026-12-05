@@ -10,9 +10,25 @@ export IOS=${IOS:-$HOME/ios-port}
 mkdir -p "$IOS/src" "$IOS/build" "$IOS/toolchain"
 
 sudo apt-get update -qq
-sudo apt-get install -y -qq clang-18 llvm-18 lld-18 libclang-18-dev git make cmake autoconf automake libtool \
-  bison flex byacc python3 perl uuid-dev libssl-dev libxml2-dev zlib1g-dev libbsd-dev \
-  libblocksruntime-dev libkqueue-dev libpthread-workqueue-dev ninja-build >/dev/null
+# Each package is installed on its own and a missing one is reported, not fatal:
+# `apt-get install a b c` exits 100 for one unknown name and installs nothing at
+# all, which is how libkqueue-dev and libpthread-workqueue-dev stopped a build on
+# the first line. Neither is in Ubuntu 24.04 (the runner image), and neither is
+# needed: the workqueue and kqueue sources come from xnu-deps-linux and are built
+# here, so their system packages are optional.
+PKGS="clang-18 llvm-18 lld-18 libclang-18-dev git make cmake autoconf automake libtool
+      bison flex byacc python3 perl uuid-dev libssl-dev libxml2-dev zlib1g-dev libbsd-dev
+      libblocksruntime-dev libkqueue-dev libpthread-workqueue-dev ninja-build"
+missing=""
+for p in $PKGS; do
+  if ! sudo apt-get install -y -qq "$p" >/dev/null 2>&1; then missing="$missing $p"; fi
+done
+if [ -n "$missing" ]; then
+  echo "=== not available here (optional):$missing"
+fi
+for p in clang-18 lld-18 bison flex perl python3 git make; do
+  command -v "$p" >/dev/null || { echo "error: $p is required and did not install" >&2; exit 1; }
+done
 sudo ln -sf /usr/bin/clang-18 /usr/local/bin/clang; sudo ln -sf /usr/bin/clang++-18 /usr/local/bin/clang++ || true
 
 cd "$IOS/src"
