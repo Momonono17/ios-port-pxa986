@@ -61,6 +61,28 @@ for t in make bsdmake xcrun mig clang ld64 bison flex; do
   fi
 done
 
+# ------------------------------------------------------- macOS-only assumptions
+# The first attempt died in the makefiles, before compiling anything:
+#
+#   make: /usr/bin/xcrun: No such file or directory
+#   make: sw_vers: No such file or directory
+#   sysctl: cannot stat /proc/sys/hw/memsize
+#   arithmetic expression: expecting primary: " * 4294967296"
+#   MakeInc.cmd:479: *** invalid second argument to 'wordlist' function: empty value
+#
+# The last one is the real stop: MakeInc.top sets
+# MEMORY_SIZE := $(shell /usr/sbin/sysctl -n hw.memsize), and on Linux that is
+# empty, so the parallel-build count is empty and `wordlist` fails. Everything
+# else on that list is noise from the same assumption -- a macOS host.
+#
+# MEMORY_SIZE is a plain make variable, so it can be given on the command line.
+# That is not a hack around the build: it is the one value the host was supposed
+# to supply, and the machine running this knows it.
+MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
+[ "$MEM_MB" -gt 0 ] 2>/dev/null || MEM_MB=4096
+MEM_BYTES=$((MEM_MB * 1024 * 1024))
+say "host memory: ${MEM_MB} MiB (given to the build as MEMORY_SIZE)"
+
 # ---------------------------------------------------------------- the attempt
 # One target, one machine: debug, arm, and the closest machine configuration the
 # Apple tree offers for a non-Apple SoC. The run is expected to stop; the point is
@@ -69,6 +91,7 @@ say "starting the build"
 cd "$SRC"
 set +e
 make TARGET_CONFIGS="debug arm DEFAULT" \
+     MEMORY_SIZE="$MEM_BYTES" \
      SDKROOT=/ \
      OBJROOT="$IOS/build/obj" SYMROOT="$IOS/build/sym" DSTROOT="$IOS/build/dst" \
      MAKEJOBS=-j4 2>&1 | tee -a "$LOG" | tail -40
