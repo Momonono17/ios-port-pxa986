@@ -1,0 +1,108 @@
+# Run xnu/pxa988/apply-to-xnu-apple.sh against the real xnu-8019.41.5 tree, on Linux.
+#
+# The script edits a checkout of apple-oss-distributions/xnu. Until now it had only
+# been run against a copy on one machine; this runs it in CI, on the tag itself, and
+# then checks the result rather than trusting the script's own report:
+#
+#   - the three MakeInc.def edits are there and the arm config list no longer says NONE
+#   - board_config.h is ours and defines the board class
+#   - pe_identify_machine.c has the block AND the selection
+#   - the C preprocessor accepts the header on its own
+#   - a diff of what the script changed, so the change is reviewable
+#
+# It does not build the kernel: that needs the macOS SDK (see
+# notes/darwin-15-build.md). It answers a narrower and still useful question --
+# does the board patch apply cleanly to the tag, and is the result what we meant.
+
+name: apply-pxa988
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "xnu/pxa988/**"
+      - ".github/workflows/apply-pxa988.yml"
+
+jobs:
+  apply:
+    name: Apply the PXA988 board to xnu-8019.41.5
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TAG: xnu-8019.41.5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the tag
+        run: |
+          set -e
+          git clone -q --filter=blob:none --no-checkout \
+            https://github.com/apple-oss-distributions/xnu.git "$HOME/xnu"
+          git -C "$HOME/xnu" fetch -q --depth 1 origin "refs/tags/$TAG"
+          git -C "$HOME/xnu" checkout -q FETCH_HEAD
+          echo "checked out $(git -C "$HOME/xnu" log --oneline -1)"
+          echo "MasterVersion: $(head -1 "$HOME/xnu/config/MasterVersion")"
+
+      - name: Apply
+        run: |
+          set -e
+          sh xnu/pxa988/apply-to-xnu-apple.sh "$HOME/xnu"
+
+      - name: Check what it did, not what it said
+        run: |
+          set -e
+          X="$HOME/xnu"
+          fail=0
+          check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+
+          check "SUPPORTED_ARM_MACHINE_CONFIGS lists PXA988" \
+                "grep -q '^SUPPORTED_ARM_MACHINE_CONFIGS.*PXA988' '$X/makedefs/MakeInc.def'"
+          check "the arm list no longer says NONE" \
+                "! grep -q '^SUPPORTED_ARM_MACHINE_CONFIGS = NONE' '$X/makedefs/MakeInc.def'"
+          check "MACHINE_FLAGS_ARM_PXA988 is defined" \
+                "grep -q '^MACHINE_FLAGS_ARM_PXA988' '$X/makedefs/MakeInc.def'"
+          check "MACHINE_FLAGS_ARM_PXA988 carries -DBOARD_CONFIG_PXA988" \
+                "grep -q '^MACHINE_FLAGS_ARM_PXA988.*-DBOARD_CONFIG_PXA988' '$X/makedefs/MakeInc.def'"
+          check "MACHINE_FLAGS_ARM_PXA988 targets cortex-a9" \
+                "grep -q '^MACHINE_FLAGS_ARM_PXA988.*mcpu=cortex-a9' '$X/makedefs/MakeInc.def'"
+          check "ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG_PXA988 = armv7" \
+                "grep -q '^ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG_PXA988 = armv7' '$X/makedefs/MakeInc.def'"
+          check "board_config.h defines BOARD_CONFIG_PXA988" \
+                "grep -q 'define BOARD_CONFIG_PXA988' '$X/pexpert/pexpert/arm/board_config.h'"
+          check "board_config.h defines ARM_BOARD_CLASS_PXA988" \
+                "grep -q 'define ARM_BOARD_CLASS_PXA988' '$X/pexpert/pexpert/arm/board_config.h'"
+          check "board_config.h includes the timebase header" \
+                "grep -q 'pxa988_timebase.h' '$X/pexpert/pexpert/arm/board_config.h'"
+          check "the timebase header is in the tree" \
+                "test -f '$X/pexpert/pexpert/arm/pxa988_timebase.h'"
+          check "pe_identify_machine.c declares the board funcs" \
+                "grep -q 'static struct tbd_ops    pxa988_funcs' '$X/pexpert/arm/pe_identify_machine.c'"
+          check "pe_identify_machine.c selects on pxa988-io" \
+                "grep -q 'strcmp(gPESoCDeviceType, \"pxa988-io\")' '$X/pexpert/arm/pe_identify_machine.c'"
+          check "the T8002 block is still intact" \
+                "grep -q 'ARM_BOARD_CLASS_T8002' '$X/pexpert/arm/pe_identify_machine.c'"
+
+          # The header has to be valid C on its own: a typo there is a compile error
+          # in every file that includes it, and that is worth catching here.
+          printf '#include <pexpert/arm/board_config.h>\nint main(void){return ARM_BOARD_CLASS_PXA988?0:1;}\n' > /tmp/t.c
+          if clang -fsyntax-only -I "$X/pexpert" -I "$X/osfmk" /tmp/t.c 2>/tmp/t.err; then
+            echo "ok   board_config.h preprocesses and compiles"
+          else
+            echo "FAIL board_config.h does not compile:"; sed -n '1,10p' /tmp/t.err; fail=1
+          fi
+
+          echo "--- the whole change, as a diff"
+          git -C "$X" diff --stat
+          git -C "$X" diff | head -200
+
+          exit $fail
+
+      - name: Keep the applied files and the diff
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pxa988-applied-${{ github.run_number }}
+          path: |
+            /tmp/t.err
+          if-no-files-found: warn
+          retention-days: 14
