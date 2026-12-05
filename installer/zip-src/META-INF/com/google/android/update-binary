@@ -110,7 +110,15 @@ elif [ -z "$GOYA_TEST" ] && [ -f "$M/goya/root.hfs.gz" ]; then
   ROOTSRC=p1
 fi
 rootstream() { if [ "$ROOTSRC" = zip ]; then unzip -p "$ZIP" rootfs/root.hfs.gz; else cat "$M/goya/root.hfs.gz"; fi; }
+# The root is a whole partition written in one pass. Say how big it is and how
+# much room p2 has before starting: a file that does not fit used to be discovered
+# as a truncated write, after the card had already been touched.
 if [ -n "$ROOTSRC" ]; then
+  ROOTBYTES=$(rootstream | gzip -dc 2>/dev/null | wc -c)
+  P2BYTES=$((P2_SECT * 512))
+  say "iOS root: $((ROOTBYTES / 1048576)) MiB, p2 holds $((P2BYTES / 1048576)) MiB"
+  [ "$ROOTBYTES" -le "$P2BYTES" ] || \
+    die "the iOS root is $((ROOTBYTES / 1048576)) MiB but p2 is only $((P2BYTES / 1048576)) MiB"
   say "Checking the iOS root ($ROOTSRC)"
   rootstream | gzip -t || die "root.hfs.gz is corrupt"
   say "Writing the iOS root to p2 (several minutes)"
