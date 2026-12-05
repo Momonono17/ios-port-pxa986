@@ -130,12 +130,20 @@ if [ -n "$ROOTSRC" ]; then
   ROOTBYTES=$(rootstream | gzip -dc 2>/dev/null | wc -c)
   P2BYTES=$((P2_SECT * 512))
   say "iOS root: $((ROOTBYTES / 1048576)) MiB, p2 holds $((P2BYTES / 1048576)) MiB"
-  [ "$ROOTBYTES" -le "$P2BYTES" ] || \
-    die "the iOS root is $((ROOTBYTES / 1048576)) MiB but p2 is only $((P2BYTES / 1048576)) MiB"
+  ROOTCUT=
+  if [ "$ROOTBYTES" -gt "$P2BYTES" ]; then
+    # a few bytes/MiB of zero padding past the partition size is harmless: cut it
+    EXCESS=$((ROOTBYTES - P2BYTES))
+    if [ "$EXCESS" -le 8388608 ] && [ "$(rootstream | gzip -dc | tail -c $EXCESS | tr -d '\000' | wc -c)" = 0 ]; then
+      say "root is $EXCESS bytes over p2, all zero padding: cutting it"; ROOTCUT=1
+    else
+      die "the iOS root is $ROOTBYTES bytes but p2 is only $P2BYTES bytes ($EXCESS too many)"
+    fi
+  fi
   say "Checking the iOS root ($ROOTSRC)"
   rootstream | gzip -t || die "root.hfs.gz is corrupt"
   say "Writing the iOS root to p2 (several minutes)"
-  rootstream | gzip -dc | dd of="$P2" bs=1M conv=notrunc 2>/dev/null || die "write to p2 failed"
+  if [ -n "$ROOTCUT" ]; then rootstream | gzip -dc | head -c $P2BYTES | dd of="$P2" bs=1M conv=notrunc 2>/dev/null; else rootstream | gzip -dc | dd of="$P2" bs=1M conv=notrunc 2>/dev/null; fi || die "write to p2 failed"
   [ -z "$GOYA_TEST" ] && sync
   say "Root written"
 else
