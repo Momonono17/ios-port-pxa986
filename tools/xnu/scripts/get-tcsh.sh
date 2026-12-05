@@ -1,8 +1,8 @@
 #!/bin/bash
 # Unpack Ubuntu's tcsh into the toolchain (no root). XNU's SETUP/config/doconf is a tcsh script.
 set -euo pipefail
-T=/mnt/j/edk2-goyawifi/ios-port/toolchain
-D=/mnt/j/edk2-goyawifi/ios-port/build/debs
+T=${IOS:-$HOME/ios-port}/toolchain
+D=${IOS:-$HOME/ios-port}/build/debs
 mkdir -p $D && cd $D
 apt-get download tcsh
 dpkg-deb -x tcsh_*.deb $D/tcsh-root

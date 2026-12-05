@@ -19,8 +19,8 @@ cd "$IOS/src"
 if [ ! -d xnu-hd2 ]; then
   git clone -q https://github.com/Garysss123/xnu-hd2.git
   git -C xnu-hd2 checkout -q 8137aa25
-  git -C xnu-hd2 apply "$HERE/patches/xnu-hd2-linux-build.patch"
-  git -C xnu-hd2 apply "$HERE/patches/xnu-hd2-pxa988.patch"
+  git -C xnu-hd2 apply --ignore-whitespace "$HERE/patches/xnu-hd2-linux-build.patch"
+  git -C xnu-hd2 apply --ignore-whitespace "$HERE/patches/xnu-hd2-pxa988.patch"
 fi
 [ -d xnu-deps-linux ] || { git clone -q https://github.com/b-man/xnu-deps-linux.git; git -C xnu-deps-linux checkout -q 160882ea; }
 
