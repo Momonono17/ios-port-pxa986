@@ -44,7 +44,7 @@ ARM_THREAD_STATE = 1
 
 # Where the loader reads the payload offset from: byte 0 is the branch, 4 the
 # identity string, 12 the word. Fixed by the file format in start.S.
-PAYLOAD_OFFSET_AT = 12
+PAYLOAD_OFFSET_AT = 12  # 4 (branch) + 8 (identity)
 
 
 def find_assembler(explicit=None):

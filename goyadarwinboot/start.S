@@ -96,9 +96,13 @@ _start:
     b       gdboot_entry
     .ascii  "GDBOOT\0\0"
 
-    .align 4
 /* The Mach-O kernel is appended here. tools/goyadarwinboot.py patches this word
- * with the blob's length, and reads it back to prove the patch landed. */
+ * with the blob's length, and reads it back to prove the patch landed.
+ *
+ * No .align before it: the branch is 4 bytes and the identity string 8, so the
+ * word lands at 12 -- which is where the loader and the builder read it. An
+ * .align 4 here did nothing (12 is already aligned) but invited the assumption
+ * that the position was the assembler's choice rather than part of the format. */
 gdboot_payload_offset:
     .word   0
 
