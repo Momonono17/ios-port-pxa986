@@ -48,6 +48,12 @@ HEADER_MAGIC = b"ANDROID!"
 # DRAM starts at 0x00000000 on this SoC, the kernel at 0x10008000, the
 # ramdisk above it and the ATAGs at the classic ARM address.
 KERNEL_ADDR = 0x10008000
+# ... except that U-Boot's `fastboot boot` on this tablet loads at 0x30000000 + 2048,
+# measured on the device (notes/u-boot-verdict.md): a 1420-byte test image declared
+# 0x30000800 and ran. So an image meant for U-Boot has to say 0x30000800, and the
+# kernel inside it has to be linked there. Both addresses are real; which one is
+# right depends on the bootloader, not on us.
+UBOOT_KERNEL_ADDR = 0x30000800
 RAMDISK_ADDR = 0x11000000
 TAGS_ADDR = 0x10000100
 SECOND_ADDR = 0x10F00000
@@ -197,6 +203,9 @@ def main(argv=None):
     ap.add_argument("--cmdline", default="", help="kernel command line")
     ap.add_argument("--name", default="pxa986-pe", help="image name (15 chars max)")
     ap.add_argument("--out", required=True, help="output boot.img")
+    ap.add_argument("--uboot", action="store_true",
+                    help="declare the kernel at 0x30000800, where U-Boot's "
+                         "fastboot boot loads it (0x10008000 is Samsung's S-Boot)")
     ap.add_argument("--recovery", action="store_true",
                     help="write a recovery.img: same header, name field 'recovery'")
     ap.add_argument("--check", action="store_true",
@@ -207,12 +216,18 @@ def main(argv=None):
     ramdisk = open(args.ramdisk, "rb").read() if args.ramdisk else b""
     second = open(args.second, "rb").read() if args.second else b""
 
+    # The address goes into the header, and the bootloader trusts it: an image
+    # that says 0x10008000 and is booted by U-Boot lands 512 MB away from where
+    # it was linked.
+    kaddr = UBOOT_KERNEL_ADDR if args.uboot else KERNEL_ADDR
     try:
         if args.recovery:
             img = build_recovery(kernel, ramdisk, args.cmdline,
-                                 args.name if args.name != "pxa986-pe" else "recovery")
+                                 args.name if args.name != "pxa986-pe" else "recovery",
+                                 kernel_addr=kaddr)
         else:
-            img = build(kernel, ramdisk, second, args.cmdline, args.name)
+            img = build(kernel, ramdisk, second, args.cmdline, args.name,
+                        kernel_addr=kaddr)
     except ValueError as e:
         print("ERROR:", e, file=sys.stderr)
         return 1
@@ -221,7 +236,7 @@ def main(argv=None):
         f.write(img)
 
     print("boot.img: %d bytes (%d pages of %d)" % (len(img), len(img) // PAGE, PAGE))
-    print("  kernel  %6d bytes at 0x%08x" % (len(kernel), KERNEL_ADDR))
+    print("  kernel  %6d bytes at 0x%08x" % (len(kernel), kaddr))
     if ramdisk:
         print("  ramdisk %6d bytes at 0x%08x" % (len(ramdisk), RAMDISK_ADDR))
     if second:
@@ -232,7 +247,9 @@ def main(argv=None):
         info = parse(img)
         assert info["kernel"] == kernel, "kernel does not read back"
         assert info["ramdisk"] == ramdisk, "ramdisk does not read back"
-        assert info["kernel_addr"] == KERNEL_ADDR
+        # Whatever address was asked for, and not a fixed one: this is what the
+        # --uboot run caught, a check that passed by reading the wrong constant.
+        assert info["kernel_addr"] == kaddr, (info["kernel_addr"], kaddr)
         assert info["cmdline"] == args.cmdline
         print("  read back: OK")
     return 0
