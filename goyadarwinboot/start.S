@@ -95,7 +95,7 @@ _start:
 /* The Mach-O kernel is appended here. The builder patches this word with the
  * real offset, which is why it is a symbol and not a number in the code. */
 gdboot_payload_offset:
-    .word   0                  /* filled in by gdboot_entry, see below */
+    .word   0                  /* patched by tools/goyadarwinboot.py */
 
 gdboot_entry_offset:
     .word   gdboot_entry - _start
@@ -115,15 +115,14 @@ gdboot_status:
 
     .align 4
 gdboot_entry:
-    /* The kernel sits right after this blob, so the header's payload offset is
-     * computed here rather than written into the image by a tool that could
-     * disagree with the assembler. A bootloader that jumps to the load address
-     * finds the Mach-O immediately after the last byte of this blob. */
-    ldr     r4, =gdboot_payload_offset
-    ldr     r6, =__gdboot_end
-    ldr     r7, =_start
-    sub     r6, r6, r7
-    str     r6, [r4]
+    /* The payload offset is NOT computed here. It used to be, with
+     * __gdboot_end - _start, and that is wrong twice over: the word is written at
+     * run time, so anyone reading the finished file -- a tool, a person with a
+     * hex editor -- sees whatever was in flash, not the value the code would use;
+     * and the address it computes is the one thing the assembler and the builder
+     * can disagree about silently. The builder knows the blob's length exactly
+     * and patches the word before writing the image, and the entry check below
+     * fails loudly if the two ever differ. */
 
     /* Keep what the bootloader passed, without depending on it. */
     ldr     r4, =gdboot_machine_id

@@ -175,10 +175,22 @@ def build(kernel_path, out_path, load_addr, assembler=None, keep=None):
                                    "gdboot-work")
     blob, syms = assemble(asm, load_addr, workdir)
 
+    # The payload starts where the blob ends, and that is written into the
+    # offset word here rather than computed by the code at run time: the file then
+    # says where the kernel is, which is what makes it checkable -- by this tool,
+    # by the workflow, or by anyone reading the image with a hex editor.
     payload_off = syms["__gdboot_end"] - syms["_start"]
     if payload_off != len(blob):
         raise SystemExit("error: the payload offset (%d) is not where the blob ends (%d)"
                          % (payload_off, len(blob)))
+    at = syms["gdboot_payload_offset"] - syms["_start"]
+    if at + 4 > len(blob):
+        raise SystemExit("error: the offset word is outside the blob")
+    blob = blob[:at] + struct.pack("<I", payload_off) + blob[at + 4:]
+    written = struct.unpack("<I", blob[at:at + 4])[0]
+    if written != payload_off:
+        raise SystemExit("error: the offset word reads back as %d, not %d"
+                         % (written, payload_off))
 
     image = blob + kernel
     with open(os.path.join(workdir, "gdboot-payload.bin"), "wb") as f:
@@ -196,7 +208,8 @@ def build(kernel_path, out_path, load_addr, assembler=None, keep=None):
         f.write(img)
 
     print("GoyaDarwinBoot: %d bytes, linked at %s" % (len(blob), load_addr))
-    print("  payload at blob+0x%x, kernel %d bytes" % (payload_off, len(kernel)))
+    print("  payload at blob+0x%x (written into the image), kernel %d bytes"
+          % (payload_off, len(kernel)))
     print("  kernel entry 0x%08x (LC_UNIXTHREAD)" % entry)
     print("  %s: %d bytes" % (out_path, len(img)))
     return len(img)
