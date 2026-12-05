@@ -44,13 +44,27 @@ if ! command -v perl >/dev/null 2>&1; then
   exit 1
 fi
 
-# Delete them, and let the build regenerate them now that perl is there. Stamping
-# them in place would touch the header without rebuilding the objects that
-# already read it, so half the kernel would carry one version and half another.
+# The header that carries the markers is EXPORT_HDRS/libkern/libkern/version.h, and
+# it is produced by a rule that runs newvers.pl over the template. A first run
+# without perl leaves it unstamped, and because make compares timestamps it then
+# counts as up to date: the rule never runs again, so the file is never repaired.
+# Deleting it is what makes make run the rule -- and this time newvers.pl finds perl.
 stale=$(grep -rl '###KERNEL_' "$IOS/build/xnu" 2>/dev/null || true)
 if [ -n "$stale" ]; then
   echo "=== dropping $(printf '%s\n' "$stale" | wc -l) stale generated file(s)"
   printf '%s\n' "$stale" | xargs -r rm -f
+fi
+# And prove it, before the long build rather than at the end of it: one stamped
+# header, read back.
+if ! grep -q 'VERSION_MAJOR[[:space:]]*[0-9]' "$IOS/build/xnu/obj/EXPORT_HDRS/libkern/libkern/version.h" 2>/dev/null; then
+  if [ -f "$IOS/build/xnu/obj/EXPORT_HDRS/libkern/libkern/version.h" ]; then
+    echo "error: libkern/version.h is still unstamped after the cleanup:" >&2
+    grep -n 'KERNEL_VERSION' "$IOS/build/xnu/obj/EXPORT_HDRS/libkern/libkern/version.h" | head -3 >&2
+    echo "       newvers.pl did not run. Check that $IOS/src/xnu-hd2/xnu/config/newvers.pl is executable." >&2
+    exit 1
+  fi
+  # Not generated yet: the build will make it, with perl present this time.
+  echo "=== libkern/version.h not generated yet, the build will make it"
 fi
 echo "=== build-xnu debug pxa988"
 bash "$HERE/scripts/build-xnu.sh" debug pxa988
