@@ -73,6 +73,28 @@ log : l'étape d'upload cherchait `obj/release_ARM_PXA988`, le build écrit
 `obj/RELEASE_ARM_PXA988`. Le nom est maintenant calculé une fois et passé par
 `GITHUB_ENV`.
 
+## L'image à flasher : `test/boot-xnu-pxa988.img`
+
+```
+6 215 680 o  sha256 0fd55cdc55e460e0…
+header v0 "ANDROID!", 2048 o/page
+kernel  6 209 108 o à 0x10008000
+cmdline 'console=ttyS2,115200 rd=disk0s2 -v'
+relecture du header : OK
+```
+
+Pas de ramdisk, volontairement : le noyau doit trouver sa racine lui-même, et un
+ramdisk Android enverrait le bootloader sur un init Linux. `rd=disk0s2` = la
+racine iOS sur la carte SD ; `-v` garde le log de boot bavard.
+
+Flasher : `fastboot flash boot test/boot-xnu-pxa988.img`, ou TWRP → Install →
+Install Image → Boot. Revenir en arrière : reflasher le `boot` d'origine.
+
+**Ce que cette image ne contient pas** : ni chargeur, ni device tree. Le noyau
+est un Mach-O, pas un binaire Linux : le bootloader Android ne saura pas le
+démarrer tel quel. Le prochain morceau est donc le chargeur (`GoyaDarwinBoot`),
+pas une retouche de l'image.
+
 ## Ce qui reste
 
 1. Le noyau existe ; ce qui n'est **pas** fait : le faire démarrer. Il faut un
