@@ -4,6 +4,8 @@
 #        make CROSS=arm-none-eabi-  (if one is installed)
 # Output: gdboot.bin, a raw blob linked at LOAD_ADDR.
 #
+# Not .PHONY: it is a real file, and make must be able to see it as up to date.
+#
 # LOAD_ADDR must match the boot.img header's kernel address:
 #   U-Boot  (fastboot boot)  0x30000800   -- measured on the tablet
 #   S-Boot  (fastboot flash) 0x10008000
@@ -24,15 +26,19 @@ ASFLAGS := -mcpu=cortex-a9 -mfloat-abi=soft
 LDFLAGS := -T gdboot.ld -nostdlib -static --defsym=LOAD_ADDR=$(LOAD_ADDR) \
            --build-id=none
 
+# The checks live in the recipe that produces the ELF, not in a phony `all`:
+# a phony target is rebuilt every run, and listing it as the default made make
+# report "gdboot.elf: No such file or directory" right after building it.
 all: gdboot.bin
-	@$(NM) gdboot.elf | grep -q ' _start' || \
-	  { echo "ERROR: _start is missing"; exit 1; }
-	@$(NM) gdboot.elf | grep -q ' gdboot_payload_offset' || \
-	  { echo "ERROR: gdboot_payload_offset is missing"; exit 1; }
-	@$(SIZE) gdboot.elf
 
 gdboot.elf: start.o gdboot.ld
 	$(LD) $(LDFLAGS) -o $@ start.o
+	@$(NM) $@ | grep -q ' _start' || \
+	  { echo "ERROR: _start is missing"; exit 1; }
+	@$(NM) $@ | grep -q ' gdboot_payload_offset' || \
+	  { echo "ERROR: gdboot_payload_offset is missing"; exit 1; }
+	@$(NM) $@ | grep -q ' __gdboot_end' || \
+	  { echo "ERROR: __gdboot_end is missing (the kernel would have nowhere to go)"; exit 1; }
 
 start.o: start.S
 	$(AS) $(ASFLAGS) -o $@ $<
@@ -44,4 +50,4 @@ gdboot.bin: gdboot.elf
 clean:
 	rm -f start.o gdboot.elf gdboot.bin
 
-.PHONY: all clean
+.PHONY: clean
