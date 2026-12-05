@@ -42,6 +42,10 @@ MH_EXECUTE = 2
 LC_UNIXTHREAD = 5
 ARM_THREAD_STATE = 1
 
+# Where the loader reads the payload offset from: byte 0 is the branch, 4 the
+# identity string, 12 the word. Fixed by the file format in start.S.
+PAYLOAD_OFFSET_AT = 12
+
 
 def find_assembler(explicit=None):
     """An ARM assembler, or a cross gcc that can act as one."""
@@ -186,13 +190,15 @@ def build(kernel_path, out_path, load_addr, assembler=None, keep=None):
     at = syms["gdboot_payload_offset"] - syms["_start"]
     if at + 4 > len(blob):
         raise SystemExit("error: the offset word is outside the blob")
-    # And prove the offset lands where the loader expects it: 8 bytes after the
-    # identity string, which starts 4 bytes in. If the layout ever moves, this
+    # And prove the word is where the loader reads it. That position is fixed by
+    # the file format, not by the linker: the branch is 4 bytes, the "GDBOOT\0\0"
+    # identity is 8, and the word follows at 0xc. A layout change that moves it
     # fails here rather than producing an image that stops on the tablet.
-    expect = blob.find(b"GDBOOT") + 8
-    if at != expect:
-        raise SystemExit("error: the offset word is at 0x%x, but the loader reads it "
-                         "at 0x%x (8 bytes after the GDBOOT identity)" % (at, expect))
+    if at != PAYLOAD_OFFSET_AT:
+        raise SystemExit("error: the payload offset is at 0x%x, but the loader reads it "
+                         "at 0x%x" % (at, PAYLOAD_OFFSET_AT))
+    if blob[4:12] != b"GDBOOT\0\0":
+        raise SystemExit("error: the GDBOOT identity is not at byte 4: %r" % blob[4:12])
     blob = blob[:at] + struct.pack("<I", payload_off) + blob[at + 4:]
     written = struct.unpack("<I", blob[at:at + 4])[0]
     if written != payload_off:
