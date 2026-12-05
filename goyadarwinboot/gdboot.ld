@@ -29,15 +29,20 @@ SECTIONS
 
     .data : { *(.data .data.*) }
 
-    .bss : {
+    /* NOLOAD: .bss occupies no bytes in the file, so it must not move the end of
+     * the image. Without this, __gdboot_end counted the 4 KiB stack and the
+     * payload offset came out at 5040 in a 930-byte blob -- the loader would
+     * have read the Mach-O header 4 KiB past the end of everything. */
+    .bss (NOLOAD) : {
         __bss_start = .;
         *(.bss .bss.*)
         *(COMMON)
         __bss_end = .;
     }
 
-    /* The appended kernel goes after everything else. Kept as a symbol so the
-     * builder knows where the payload starts without recomputing the layout. */
+    /* The appended kernel goes right after the last byte of the file. Kept as a
+     * symbol so the builder knows where the payload starts without recomputing
+     * the layout -- and because of NOLOAD above, this is the file's end. */
     __gdboot_end = .;
 
     /DISCARD/ : { *(.comment) *(.note*) *(.ARM.attributes) }
