@@ -89,6 +89,33 @@ MEM_BYTES=$((MEM_MB * 1024 * 1024))
 CPUS=$(nproc 2>/dev/null || echo 4)
 say "host: ${MEM_MB} MiB, ${CPUS} cpus (given to the build as MEMORY_SIZE and the cpu counts)"
 
+# ------------------------------------------------------- the host tools
+# Third attempt got much further: the makefiles ran, SETUP/config was built, and it
+# stopped on the first macOS tool they expect:
+#
+#   FLEX lexer.yy.c
+#   env: '-o': No such file or directory
+#   make[5]: *** [SETUP/config/Makefile:35: lexer.yy.c] Error 127
+#
+# HOST_FLEX is `$(XCRUN) -sdk $(HOST_SDKROOT) -find flex`. XCRUN is a stub here, so
+# the value is empty and the recipe runs `env M4= flex -o ...` with no program --
+# hence "'-o': No such file or directory". Every host tool comes from the same
+# lookup, so each one is passed on the make line. The tree is untouched: these are
+# variables MakeInc.cmd only fills in when they are undefined, and a command-line
+# value is defined.
+#
+# gm4 is a name macOS gives GNU m4; on Linux it is plain m4, so it is looked up
+# under both names and the build is told the one that exists.
+find_tool() { command -v "$1" 2>/dev/null || command -v "$2" 2>/dev/null; }
+HOST_FLEX=$(find_tool flex lex) || HOST_FLEX=
+HOST_BISON=$(find_tool bison yacc) || HOST_BISON=
+HOST_GM4=$(find_tool gm4 m4) || HOST_GM4=
+say "host tools: FLEX=${HOST_FLEX:-none} BISON=${HOST_BISON:-none} GM4=${HOST_GM4:-none}"
+for v in HOST_FLEX HOST_BISON HOST_GM4; do
+  eval "val=\$$v"
+  [ -n "$val" ] || say "note: $v was not found; the build will stop where it needs it"
+done
+
 # ---------------------------------------------------------------- the attempt
 # One target, one machine: debug, arm, and the closest machine configuration the
 # Apple tree offers for a non-Apple SoC. The run is expected to stop; the point is
@@ -99,6 +126,7 @@ set +e
 make TARGET_CONFIGS="debug arm DEFAULT" \
      MEMORY_SIZE="$MEM_BYTES" \
      SYSCTL_HW_PHYSICALCPU="$CPUS" SYSCTL_HW_LOGICALCPU="$CPUS" \
+     HOST_FLEX="$HOST_FLEX" HOST_BISON="$HOST_BISON" HOST_GM4="$HOST_GM4" \
      SDKROOT=/ \
      OBJROOT="$IOS/build/obj" SYMROOT="$IOS/build/sym" DSTROOT="$IOS/build/dst" \
      MAKEJOBS=-j4 2>&1 | tee -a "$LOG" | tail -40
