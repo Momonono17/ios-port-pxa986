@@ -1,0 +1,157 @@
+/*
+ * Device tree for the Marvell PXA988 (board "goyawifi", SM-T110).
+ *
+ * XNU 8019 does not hard-code a board: pe_identify_machine.c reads a flattened
+ * device tree that the bootloader hands it, and everything it needs comes from
+ * three places in it --
+ *
+ *   /arm-io              device_type  -> gPESoCDeviceType ("pxa988-io")
+ *                        ranges[1]    -> the SoC's physical base
+ *   /cpus/cpu@0          state, timebase-frequency, bus-frequency, ...
+ *   interrupt-controller the GIC, "master" node
+ *   timer                the decrementer
+ *
+ * The two nodes the kernel maps are found by property, not by path:
+ * SecureDTFindEntry("interrupt-controller", "master", ...) and
+ * SecureDTFindEntry("device_type", "timer", ...), and each one's 'reg' is added to
+ * the SoC base from /arm-io. That is why the reg values below are written as
+ * offsets from 0xF8000000 and not as absolute addresses: they are added.
+ *
+ * Written for the dtspec the kernel's SecureDT parser understands -- the same
+ * subset Apple's own trees use, which is why there is no /include/ and no labels.
+ * compile: dtc -I dts -O dtb -o pxa988.dtb pxa988.dts
+ *
+ * The numbers, and where they come from:
+ *   UART1   0xD4017000   T110 kernel, arch/arm/mach-mmp/pxa988.c
+ *   GIC     0xF8F01000   Cortex-A9 MPcore TRM
+ *   timer   0xF8F00600   Cortex-A9 MPcore TRM
+ *   clock   800 MHz      PXA986/988 are rated 1.2 GHz; the SM-T110 runs 800 MHz
+ *                        in the T110 kernel's clock table. NOT MEASURED HERE.
+ */
+
+/dts-v1/;
+
+/ {
+	model = "Marvell PXA988 goyawifi";
+	compatible = "marvell,pxa988", "samsung,goyawifi";
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	chosen {
+		/*
+		 * The kernel's boot arguments. pe_bootargs.c reads this property and
+		 * appends it to the ones the bootloader passed, so this is where the
+		 * console and the root device are named. rd=disk0s2 is the HFS+
+		 * partition the installer writes on the microSD.
+		 */
+		boot-args = "debug=0x8 kextlog=0xfff serial=1 -v rd=disk0s2";
+	};
+
+	/*
+	 * The SoC. pe_arm_get_soc_base_phys() reads 'ranges' and takes the second
+	 * word as the base: <child-address, parent-address, size> is the standard
+	 * form, so ranges = <0 0xF8000000 0x01000000> gives 0xF8000000. The size
+	 * is the MPcore block, 16 MiB, which is all the kernel maps through this
+	 * window: everything else on this SoC is reached by an absolute address in
+	 * a driver, not through the PE.
+	 */
+	arm-io {
+		device_type = "pxa988-io";
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges = <0x0 0xF8000000 0x01000000>;
+
+		/*
+		 * The interrupt controller. 'interrupt-controller' is the property
+		 * SecureDTFindEntry searches on, and 'master' its value; 'reg' is
+		 * added to the SoC base. Offsets inside the MPcore block:
+		 *   GIC distributor 0x1000, CPU interface 0x0100.
+		 * The kernel maps the distributor; the CPU interface is what the
+		 * GIC code reaches by a fixed offset from it.
+		 */
+		interrupt-controller {
+			interrupt-controller;
+			#interrupt-cells = <3>;
+			compatible = "arm,cortex-a9-gic";
+			reg = <0x00101000 0x1000>;
+		};
+
+		/*
+		 * The decrementer. SecureDTFindEntry looks for device_type = "timer",
+		 * so that property is the one that must be here; the PXA988's timer
+		 * is the Cortex-A9 private timer in the MPcore block at 0x600.
+		 */
+		timer {
+			device_type = "timer";
+			compatible = "arm,cortex-a9-global-timer";
+			reg = <0x000F0600 0x20>;
+			interrupts = <1 13 0xF04>;
+		};
+
+		/*
+		 * The console. Not read by pe_identify_machine.c -- the UART driver
+		 * takes its address from the board header -- but a tree that names
+		 * the console is what lets a later driver find it without a constant.
+		 */
+		serial@17000 {
+			device_type = "serial";
+			compatible = "mrvl,pxa-uart";
+			reg = <0x0017000 0x1000>;
+			clock-frequency = <41666667>;
+			interrupts = <47 0>;
+		};
+	};
+
+	/*
+	 * The two cores. pe_identify_machine.c iterates /cpus and skips any core
+	 * whose 'state' is not "running"; ml_parse_cpu_topology() panics if cpu 0
+	 * is not. Both cores are up when the bootloader hands over on this board.
+	 *
+	 * timebase-frequency is what the kernel's clock ticks on: 26 MHz on this
+	 * SoC (the T110 kernel's mmp2 clock tree). bus-frequency and the rest are
+	 * what gPEClockFrequencyInfo is filled from; a wrong value here is a
+	 * wrong clock, not a crash, so it is stated once and can be corrected
+	 * from the tablet's own tables.
+	 */
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a9";
+			reg = <0>;
+			state = "running";
+			timebase-frequency = <26000000>;
+			bus-frequency = <104000000>;
+			memory-frequency = <200000000>;
+			peripheral-frequency = <26000000>;
+			fixed-frequency = <26000000>;
+			clock-frequency = <800000000>;
+		};
+
+		cpu@1 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a9";
+			reg = <1>;
+			state = "running";
+			timebase-frequency = <26000000>;
+			bus-frequency = <104000000>;
+			memory-frequency = <200000000>;
+			peripheral-frequency = <26000000>;
+			fixed-frequency = <26000000>;
+			clock-frequency = <800000000>;
+		};
+	};
+
+	memory {
+		device_type = "memory";
+		/*
+		 * The SM-T110 has 1 GiB. The kernel is linked at 0x80001000 and the
+		 * bootloader sits at 0x30000800 (U-Boot) or 0x10008000 (S-Boot), so
+		 * the usable region starts above the kernel image, not at 0.
+		 */
+		reg = <0x80000000 0x40000000>;
+	};
+};

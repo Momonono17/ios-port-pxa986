@@ -53,6 +53,18 @@ git -C "$SRC" checkout -q FETCH_HEAD
 say "checked out $(git -C "$SRC" log --oneline -1)"
 say "MasterVersion: $(head -1 "$SRC/config/MasterVersion")"
 
+# ---------------------------------------------------------------- the board
+# xnu/pxa988/apply-to-xnu-apple.sh puts the PXA988 into the tree: the machine
+# configuration, the arch flags, board_config.h and the timebase selection in
+# pe_identify_machine.c. It is run before the build and says what it wrote; if it
+# fails the build still runs, on DEFAULT, so the log keeps its other use.
+if [ -f "$(dirname "$0")/../../xnu/pxa988/apply-to-xnu-apple.sh" ]; then
+  say "applying the PXA988 board"
+  sh "$(dirname "$0")/../../xnu/pxa988/apply-to-xnu-apple.sh" "$SRC" 2>&1 | tee -a "$LOG" | tail -20
+else
+  say "xnu/pxa988/apply-to-xnu-apple.sh: not in the repository"
+fi
+
 # ---------------------------------------------------------------- machine config
 # A build needs 'debug arm <machine>'. The Apple tree's machine configurations are
 # Apple's own boards. Look for the one we want and say what is there if it is not.
