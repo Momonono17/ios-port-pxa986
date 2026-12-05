@@ -1,0 +1,5 @@
+# Built here by `make` and by the workflow; the images that matter are the ones
+# in test/, which carry a real kernel inside.
+*.o
+*.elf
+*.bin
