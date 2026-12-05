@@ -77,7 +77,10 @@
 
     .equ FB_BASE,       0x17000000      /* what U-Boot reserves, notes/registre-pxa986 */
     .equ FB_STRIDE,     4096            /* 1024 pixels x 4 bytes */
-    .equ FB_COLOR,      0x00FF00FF      /* magenta: "this is not a Linux kernel" */
+    /* Magenta: "this is not a Linux kernel". 0x00FF00FF has no ARM immediate
+     * encoding (it needs two bytes set), so it is built in a register with the
+     * classic bic trick instead of loaded from a literal pool -- the pool would
+     * need a pc-relative load in the middle of a loop over the framebuffer. */
 
     /* .text.entry first, by name: the link script puts this section at offset
      * 0, so the branch and the identity string are what a bootloader jumping to
@@ -303,7 +306,9 @@ gdboot_puts_send:
     /* Screen: every character as a filled block, one per 8 pixels, on the
      * first scan line only. Crude on purpose -- a font is data this blob does
      * not need, and the point is "something ran", not "read this". */
-    mov     r1, #FB_COLOR
+    mvn     r1, #0                  /* 0xFFFFFFFF */
+    bic     r1, r1, #0x00FF0000     /* clear green -> 0xFF00FFFF */
+    bic     r1, r1, #0x0000FF00     /* clear blue  -> 0xFFFF00FF */
     mov     r2, #0
 gdboot_puts_px:
     cmp     r2, #8
