@@ -64,9 +64,10 @@ entry() { printf '00feffff%02xfeffff%s%s' "$1" "$(le32 "$2")" "$(le32 "$3")"; } 
 PF=printf; command -v busybox >/dev/null 2>&1 && PF='busybox printf'   # some recovery shells cut printf output at a NUL byte
 hex2bin() { h=$1; while [ -n "$h" ]; do b=${h%"${h#??}"}; h=${h#??}; $PF "\\$(printf %03o $((0x$b)))"; done; }
 
-mbr_ok() {   # entries 1 and 2 are ours?
-  CUR=$(dd if="$SD" bs=1 skip=446 count=32 2>/dev/null | od -An -v -tx1 | tr -d ' \n')
-  [ "$CUR" = "$(entry 12 $P1_START $P1_SECT)$(entry 175 $P2_START $P2_SECT)" ]
+mbr_ok() {   # entries 1 and 2 are ours? compared as raw bytes (no od needed)
+  hex2bin "$(entry 12 $P1_START $P1_SECT)$(entry 175 $P2_START $P2_SECT)" > /tmp/goya-exp.bin
+  dd if="$SD" bs=1 skip=446 count=32 of=/tmp/goya-cur.bin 2>/dev/null
+  cmp -s /tmp/goya-exp.bin /tmp/goya-cur.bin
 }
 
 do_format() {
@@ -107,7 +108,7 @@ if ! mbr_ok; then
   [ -n "$ERASE" ] || die "card has no Goya layout. To erase and prepare it, create an empty file GOYA_ERASE_ME at the root of the card, or run: sh install.sh zip erase"
   do_format
 fi
-[ -z "$GOYA_TEST" ] && mbr_ok || [ -n "$GOYA_TEST" ] || die "MBR check failed after format"
+[ -z "$GOYA_TEST" ] && mbr_ok || [ -n "$GOYA_TEST" ] || die "MBR check failed after format (card read back: $(dd if=$SD bs=1 skip=446 count=32 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \n'))"
 
 say "Copying boot files to p1"
 if [ -z "$GOYA_TEST" ]; then
