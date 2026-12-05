@@ -77,3 +77,44 @@ La voie 1 est celle qui répond à la demande sans reconstruire un build system.
   rapporte où il s'arrête. Chaque valeur donnée au build est mesurée sur l'hôte.
 - `.github/workflows/apple-armv7-probe.yml` — le lance, garde le log en artefact.
 - Run de référence : **47573626733** (échec attendu, log complet).
+
+## Le runner macOS : ce qui est vrai du dépôt
+
+Deux essais, et une mesure plutôt qu'une supposition :
+
+| run | ce qui s'est passé |
+|---|---|
+| 47574234148 (`macos-14`) | annulé **sans avoir lancé une seule étape** — annotation : `The configuration 'macos-14-arm64-us-default' is not supported` |
+| 47574641148 (`macos-14`) | idem |
+| 47574735250 (`macos-13`) | **en file d'attente** au moment où cette note est écrite |
+
+Le dépôt est **public et appartient à un compte utilisateur**, deux conditions que
+GitHub documente pour l'accès aux runners macOS. Le message d'annotation, lui,
+parle de la configuration du runner, pas d'un refus de facturation — donc il faut
+le lire comme « ce runner-là n'existe pas ici », et non comme « pas de macOS du
+tout ». `macos-13` est la tentative qui le dira.
+
+## Ce que le dépôt contient maintenant
+
+- `tools/xnu/build-apple-macos.sh` — nomme chaque outil hôte dont le build a besoin
+  (`xcrun`, `ld64`, `clang`, `mig`, `bison`, `flex`, `m4`), imprime le SDK et le
+  `MasterVersion`, cherche la configuration machine `PXA988`, et **dit qu'elle est
+  absente** en listant les boards arm que l'arbre propose. Il construit `DEFAULT`
+  à la place : ce build répond à une question honnête — cet hôte sait-il produire
+  de l'ARM — au lieu de prétendre avoir produit le noyau du PXA988.
+- `.github/workflows/build-apple-macos.yml` — le lance sur `macos-13`, garde le log
+  et tout `mach_kernel` produit en artefact.
+
+## La configuration machine qui manque
+
+C'est le travail suivant, et il est nommable :
+
+| fichier | rôle |
+|---|---|
+| `osfmk/arm/board_config.h` | ce qu'une board fournit : timer, pic, uart, mémoire |
+| `pexpert/arm/pe_identify_machine.c` | `device_type` → la classe de machine |
+| device tree (`arm-io`) | ce que 8019 lit pour trouver le SoC |
+| glue platform expert | `pe_init_platform`, les adresses du PXA986 |
+
+`tools/xnu/pxa988/pe_pxa988.c` fait déjà ce travail pour Darwin 13 : c'est la
+matière première, pas un point de départ à zéro.
