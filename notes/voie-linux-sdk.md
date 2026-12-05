@@ -31,6 +31,27 @@ Le vrai argument pour A : après le premier build, il faudra **des dizaines** de
 reconstructions (une par correction de board). Autant les faire là où l'user
 travaille.
 
+## Vérifié dans le dépôt (API GitHub, pas de mémoire)
+
+| ce qu'il faut | où c'est | présent |
+|---|---|---|
+| `libc.h` | `include/libc.h` | **oui** (HTTP 200) |
+| `mach/`, `Availability.h`, `libkern/`, `mach-o/`, `servers/`, `sys/` | `include/` | oui |
+| `ld64` qui produit du Mach-O | `cctools-836/ld64` | oui |
+| `mig` | `cctools-836/` | oui |
+| `kextsymboltool`, `setsegname` | `kext-tools/` | oui, avec leur `Makefile` |
+| `libclang_rt.cc_kext.a` | `prebuilt/` | oui |
+
+Le README donne la liste de paquets Ubuntu, donc le projet a été fait **pour
+Linux** : `llvm`, `uuid-dev`, `libssl-dev`, `libblocksruntime-dev`,
+`gcc-multilib`, `flex`, `bison`, `unifdef`, `tcsh`, les autotools.
+
+**Réserve honnête** : ce dépôt n'a pas bougé depuis **2016**, et **n'a pas de
+licence déclarée**. Il a été taillé pour Darwin 13. Les en-têtes qu'il porte sont
+donc ceux d'il y a dix ans : `Availability.h` de Darwin 21, les nouveaux
+`os/` headers et `osfmk/mach/` de 8019 n'y sont pas forcément. C'est le vrai
+travail : comparer ce que 8019 demande à ce que ce dépôt fournit, et compléter.
+
 ## Ce que je vérifie avant d'écrire quoi que ce soit
 
 1. quels en-têtes `xnu-deps-linux` fournit, et lesquels de 8019 manquent ;
