@@ -16,7 +16,7 @@ typedef unsigned short u16;
 typedef unsigned char u8;
 
 #define VIRT_BASE   0x80000000u
-#define PHYS_BASE   0x17300000u   /* above the framebuffer, as in the EFI loader */
+#define PHYS_BASE   0x20000000u   /* 0x17300000 (jakaco, UEFI) killed the tablet under U-Boot before the first MiB was cleared: use plain DRAM, below the image at 0x30000800 */
 #define MEM_END     0x40000000u   /* 1 GiB */
 #define FB_BASE     0x17000000u
 #define MB          0x100000u
