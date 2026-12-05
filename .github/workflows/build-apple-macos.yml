@@ -22,7 +22,7 @@ on:
 jobs:
   build:
     name: Build ${{ inputs.tag }} for armv7 on macOS
-    runs-on: macos-14
+    runs-on: macos-13
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
