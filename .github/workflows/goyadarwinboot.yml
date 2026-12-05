@@ -70,7 +70,11 @@ jobs:
               print(path)
               print("  kernel %d bytes at 0x%08x" % (len(payload), info["kernel_addr"]))
               print("  identity %r" % payload[4:12])
-              off = struct.unpack("<I", payload[16:20])[0]
+              # Where the offset lives: 0 is the branch, 4 the "GDBOOT" string,
+              # 12 the payload offset (the assembler aligned it there), 16 the
+              # entry offset. Read the value the loader itself computes, which is
+              # also what the builder compared with the end of the blob.
+              off = struct.unpack("<I", payload[12:16])[0]
               magic, cputype, _, filetype = struct.unpack("<4I", payload[off:off+16])
               print("  payload at +0x%x: magic 0x%08x cputype %d filetype %d"
                     % (off, magic, cputype, filetype))
