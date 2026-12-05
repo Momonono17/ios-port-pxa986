@@ -44,17 +44,14 @@ if ! command -v perl >/dev/null 2>&1; then
   exit 1
 fi
 
-# Stamp whatever is already generated, then let make regenerate the rest.
-if [ -d "$IOS/build/xnu/obj" ]; then
-  while IFS= read -r f; do
-    echo "stamping $f"
-    perl "$IOS/src/xnu-hd2/xnu/config/newvers.pl" "$f" >/dev/null
-  done < <(grep -rl '###KERNEL_' "$IOS/build/xnu" 2>/dev/null)
+# Delete them, and let the build regenerate them now that perl is there. Stamping
+# them in place would touch the header without rebuilding the objects that
+# already read it, so half the kernel would carry one version and half another.
+stale=$(grep -rl '###KERNEL_' "$IOS/build/xnu" 2>/dev/null || true)
+if [ -n "$stale" ]; then
+  echo "=== dropping $(printf '%s\n' "$stale" | wc -l) stale generated file(s)"
+  printf '%s\n' "$stale" | xargs -r rm -f
 fi
-
-# Anything still carrying a marker was generated in a way newvers.pl cannot stamp;
-# drop it so make rebuilds it with perl present.
-grep -rl '###KERNEL_' "$IOS/build/xnu" 2>/dev/null | xargs -r rm -f
 echo "=== build-xnu debug pxa988"
 bash "$HERE/scripts/build-xnu.sh" debug pxa988
 ls -l "$IOS/build/xnu/obj/DEBUG_ARM_PXA988/mach_kernel"
