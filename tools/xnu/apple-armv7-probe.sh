@@ -76,12 +76,18 @@ done
 # else on that list is noise from the same assumption -- a macOS host.
 #
 # MEMORY_SIZE is a plain make variable, so it can be given on the command line.
-# That is not a hack around the build: it is the one value the host was supposed
-# to supply, and the machine running this knows it.
+# That is not a hack around the build: it is the value the host was supposed to
+# supply, and the machine running this knows it.
+#
+# The second attempt showed the same for SYSCTL_HW_PHYSICALCPU, which the Makefile
+# also reads with sysctl and which feeds the same expression -- so the cpu counts
+# go on the command line too. A variable given on the make line overrides the
+# export in the Makefile, which is why this works without editing the tree.
 MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
 [ "$MEM_MB" -gt 0 ] 2>/dev/null || MEM_MB=4096
 MEM_BYTES=$((MEM_MB * 1024 * 1024))
-say "host memory: ${MEM_MB} MiB (given to the build as MEMORY_SIZE)"
+CPUS=$(nproc 2>/dev/null || echo 4)
+say "host: ${MEM_MB} MiB, ${CPUS} cpus (given to the build as MEMORY_SIZE and the cpu counts)"
 
 # ---------------------------------------------------------------- the attempt
 # One target, one machine: debug, arm, and the closest machine configuration the
@@ -92,6 +98,7 @@ cd "$SRC"
 set +e
 make TARGET_CONFIGS="debug arm DEFAULT" \
      MEMORY_SIZE="$MEM_BYTES" \
+     SYSCTL_HW_PHYSICALCPU="$CPUS" SYSCTL_HW_LOGICALCPU="$CPUS" \
      SDKROOT=/ \
      OBJROOT="$IOS/build/obj" SYMROOT="$IOS/build/sym" DSTROOT="$IOS/build/dst" \
      MAKEJOBS=-j4 2>&1 | tee -a "$LOG" | tail -40
