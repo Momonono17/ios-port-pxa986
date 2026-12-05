@@ -54,6 +54,25 @@ Copie dans `out/mach_kernel.debug.pxa988` (8 301 876 o, sha256 `45f692f777e58c66
 `NOUNDEFS` = aucun symbole non résolu : le lien est complet, ce n'est pas un objet
 à moitié lié.
 
+## Release, pour la tablette : run `47511829280`, vert
+
+Même recette, configuration `release` :
+
+```
+mach_kernel  6 209 108 o   Mach-O armv7 executable
+cefaedfe 0c000000          (MH_MAGIC, CPU_TYPE_ARM, CPU_SUBTYPE_ARM_V7F)
+sha256 a1c3e7b1e14c7f1f…
+```
+
+`out/mach_kernel.release.pxa988`. Le debug (8,3 Mio) porte les symboles et parle
+au port série ; le release (6,2 Mio) est celui qui a une chance de booter sans
+qu'on lui parle.
+
+Le premier run release (`47511410280`) a compilé le noyau mais n'a joint que le
+log : l'étape d'upload cherchait `obj/release_ARM_PXA988`, le build écrit
+`obj/RELEASE_ARM_PXA988`. Le nom est maintenant calculé une fois et passé par
+`GITHUB_ENV`.
+
 ## Ce qui reste
 
 1. Le noyau existe ; ce qui n'est **pas** fait : le faire démarrer. Il faut un
