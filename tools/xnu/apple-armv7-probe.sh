@@ -145,6 +145,8 @@ say "host cc: ${HOST_CC:-none}"
 # where.
 say "starting the build"
 cd "$SRC"
+# One warning per distinct failure is enough to read the log: -j4 interleaves the
+# output and the same macOS flag is reported by every host tool at once.
 set +e
 make TARGET_CONFIGS="debug arm DEFAULT" \
      MEMORY_SIZE="$MEM_BYTES" \
@@ -155,7 +157,7 @@ make TARGET_CONFIGS="debug arm DEFAULT" \
      HOST_CODESIGN_ALLOCATE=true \
      SDKROOT=/ \
      OBJROOT="$IOS/build/obj" SYMROOT="$IOS/build/sym" DSTROOT="$IOS/build/dst" \
-     MAKEJOBS=-j4 2>&1 | tee -a "$LOG" | tail -40
+     MAKEJOBS=-j1 2>&1 | tee -a "$LOG" | grep -vE '^make\[[0-9]+\]: (Leaving|Entering)' | tail -60
 rc=${PIPESTATUS[0]}
 set -e
 
