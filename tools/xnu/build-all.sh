@@ -22,6 +22,8 @@ if [ ! -d xnu-hd2 ]; then
   git -C xnu-hd2 apply --ignore-whitespace "$HERE/patches/xnu-hd2-linux-build.patch"
   git -C xnu-hd2 apply --ignore-whitespace "$HERE/patches/xnu-hd2-pxa988.patch"
 fi
+# The mirror lost the executable bit on the build scripts (newvers.pl, makesyscalls.sh, ...).
+find xnu-hd2/xnu \( -name '*.sh' -o -name '*.pl' -o -name '*.py' -o -name '*.awk' -o -name doconf -o -name newvers \) -type f -exec chmod +x {} +
 [ -d xnu-deps-linux ] || { git clone -q https://github.com/b-man/xnu-deps-linux.git; git -C xnu-deps-linux checkout -q 160882ea; }
 
 for s in build-blocksruntime build-libdispatch build-cctools build-xnu-deps get-tcsh; do
