@@ -1,13 +1,16 @@
 #!/bin/bash
 # Build root.hfs.gz from Apple's own iPad2,1 IPSW, inside YOUR Codespace (nothing from Apple is
 # stored in the repo). Usage:
-#   ROOTFS_KEY=<64 hex chars> tools/ios9/make-rootfs.sh [BUILD]      # BUILD default 13G36 (iOS 9.3.5)
-# The key is the "RootFS" key for iPad2,1 and that build on the iPhone Wiki firmware-keys page.
+#   tools/ios9/make-rootfs.sh            # iPad2,1, iOS 9.3.5 (13G36), public firmware key built in
+#   ROOTFS_KEY=<hex> tools/ios9/make-rootfs.sh BUILD   # another build: give its root filesystem key
+# Default key: root filesystem 058-49123-036.dmg of iPad2,1 13G36, from The Apple Wiki
+# (Keys:Genoa 13G36 (iPad2,1)). Not yet checked against a real IPSW: the script stops if the
+# decrypted image is not HFS+.
 # Output: build/ios9/root.hfs.gz  (a 2 GiB HFS+ image, plain iOS root, NOT yet patched for boot)
 set -euo pipefail
 BUILD=${1:-13G36}
-KEY=${ROOTFS_KEY:?set ROOTFS_KEY to the 64-hex-digit root filesystem key}
-[[ $KEY =~ ^[0-9a-fA-F]{64}$ ]] || { echo "ROOTFS_KEY must be 64 hex digits"; exit 1; }
+KEY=${ROOTFS_KEY:-f17d6a73913dfb7ca9df505d6b2a829e25797a89a9dba446d5cfef671c0b500fb201958b}
+[[ $KEY =~ ^([0-9a-fA-F]{64}|[0-9a-fA-F]{72})$ ]] || { echo "ROOTFS_KEY must be 64 or 72 hex digits"; exit 1; }
 HERE=$(cd "$(dirname "$0")/../.." && pwd); OUT=$HERE/build/ios9; mkdir -p "$OUT" && cd "$OUT"
 
 sudo apt-get install -y -qq cmake build-essential libssl-dev zlib1g-dev bzip2 jq unzip curl git >/dev/null
@@ -26,8 +29,9 @@ URL=$(curl -fsSL "https://api.ipsw.me/v4/device/iPad2,1?type=ipsw" | jq -r --arg
 echo "downloading $URL"
 [ -f ipsw.zip ] || curl -fL --retry 3 -o ipsw.zip "$URL"
 
-# the root filesystem is the biggest .dmg in the IPSW
-DMG=$(unzip -l ipsw.zip | awk '/\.dmg$/{print $1, $4}' | sort -rn | head -1 | cut -d' ' -f2)
+# the root filesystem (named for 13G36, otherwise the biggest .dmg in the IPSW)
+if [ "$BUILD" = 13G36 ]; then DMG=058-49123-036.dmg   # iPad2,1 root filesystem
+else DMG=$(unzip -l ipsw.zip | awk '/\.dmg$/{print $1, $4}' | sort -rn | head -1 | cut -d' ' -f2); fi
 echo "root dmg: $DMG"
 unzip -o -q ipsw.zip "$DMG" -d .
 ./tools/dmg extract "$DMG" rootfs.hfs -k "$KEY"
