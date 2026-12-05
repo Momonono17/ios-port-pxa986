@@ -74,8 +74,19 @@ jobs:
               # 12 the payload offset (the assembler aligned it there), 16 the
               # entry offset. Read the value the loader itself computes, which is
               # also what the builder compared with the end of the blob.
-              off = struct.unpack("<I", payload[12:16])[0]
-              print("  offset word 0x%08x (blob %d bytes)" % (off, len(payload) - 6209108))
+              # Find the identity string rather than counting bytes: the word's
+              # position moved once already, and a hard-coded offset that is
+              # wrong reads code as a number and looks plausible.
+              at = payload.find(b"GDBOOT")
+              if at < 0:
+                  raise SystemExit("error: no GDBOOT identity in the image")
+              off = struct.unpack("<I", payload[at + 8:at + 12])[0]
+              blob_len = len(payload) - 6209108
+              print("  identity at 0x%x, offset word 0x%x, blob %d bytes"
+                    % (at, off, blob_len))
+              if off != blob_len:
+                  raise SystemExit("error: the offset word says 0x%x, the blob is %d bytes"
+                                   % (off, blob_len))
               magic, cputype, _, filetype = struct.unpack("<4I", payload[off:off+16])
               print("  payload at +0x%x: magic 0x%08x cputype %d filetype %d"
                     % (off, magic, cputype, filetype))
