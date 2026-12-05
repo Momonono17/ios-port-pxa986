@@ -49,6 +49,16 @@ static void stage(int n, u32 colour)
             fb[y * 1024 + x] = colour;
 }
 
+/* Progress ticks: row = 0 for clearing memory, 1 for copying; one tick per MiB.
+ * If the tablet dies mid-way, the number of ticks is the address it died at. */
+static void tick(int row, u32 i, u32 colour)
+{
+    volatile u32 *fb = (volatile u32 *)FB_BASE;
+    for (u32 y = 70 + (u32)row * 16; y < 78 + (u32)row * 16; y++)
+        for (u32 x = i * 12; x < i * 12 + 8; x++)
+            fb[y * 1024 + x] = colour;
+}
+
 #define GREEN 0x0000FF00u
 #define RED   0x00FF0000u
 #define BLUE  0x000000FFu
@@ -89,14 +99,25 @@ struct handoff gdload(const u8 *kernel, u32 size, u32 entry_virt)
     u32 top  = (argsp + (u32)sizeof(struct boot_args) + MB - 1) & ~(MB - 1);
 
     /* zero kernel region + first L1 table; this is where the kernel will live */
-    zero((volatile u8 *)PHYS_BASE, top + MB - PHYS_BASE);
+    for (u32 a = PHYS_BASE, n = 0; a < top + MB; a += MB, n++) {
+        u32 len = (top + MB - a < MB) ? top + MB - a : MB;
+        zero((volatile u8 *)a, len);
+        tick(0, n, 0x00FFFF00u);                       /* yellow: one MiB cleared */
+    }
     stage(2, GREEN);                                   /* memory cleared */
 
     lc = kernel + sizeof(*mh);
     for (i = 0; i < mh->ncmds; i++) {
         const struct segment_command *sc = (const struct segment_command *)lc;
-        if (sc->cmd == 1 && sc->filesize)
-            copy((volatile u8 *)(PHYS_BASE + (sc->vmaddr - VIRT_BASE)), kernel + sc->fileoff, sc->filesize);
+        if (sc->cmd == 1 && sc->filesize) {
+            u32 off = 0;
+            while (off < sc->filesize) {
+                u32 len = (sc->filesize - off < MB) ? sc->filesize - off : MB;
+                copy((volatile u8 *)(PHYS_BASE + (sc->vmaddr - VIRT_BASE) + off), kernel + sc->fileoff + off, len);
+                tick(1, ((sc->vmaddr - VIRT_BASE) + off) / MB, 0x0000FFFFu);   /* cyan: one MiB copied */
+                off += len;
+            }
+        }
         lc += sc->cmdsize;
     }
     stage(3, GREEN);                                   /* segments copied */
