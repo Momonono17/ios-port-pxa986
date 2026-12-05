@@ -17,10 +17,20 @@ W=${GOYA_ZIPDIR:-/tmp/goya-installer}
 say() { echo "ui_print $*" >&"$OUTFD"; echo "ui_print" >&"$OUTFD"; [ -n "$GOYA_TEST" ] && echo "$*"; }
 die() { say "ERROR: $*"; exit 1; }
 
+# Sizes are in sectors. Only p1 and p2 have a fixed size, because things that
+# cannot be resized were made for them: p1-empty.img.gz is a FAT32 image of
+# exactly P1_SECT sectors, and p2 holds root.hfs, which is 2 GiB.
+#
+# p3 is an overlay the loader only reads at its start, so it does not need to be
+# at any particular place -- and putting it at the 8 GiB mark was wrong. A card
+# sold as "8 GB" is 8 000 000 000 bytes, and one that really does hold 8 GB is
+# 15 663 104 sectors (7.29 GiB): both are smaller than 16 777 216, so the installer
+# refused a card it could perfectly well have used. It now sits right after p2,
+# and the card only has to be big enough to hold the three partitions.
 P1_START=8192;     P1_SECT=4194304      # 2 GiB, FAT32
 P2_START=4202496;  P2_SECT=4194304      # 2 GiB, Apple_HFS (0xAF)
-P3_START=16777216; P3_SECT=131072       # 64 MiB overlay (0xDA) at the 8 GiB mark
-MIN_CARD=$((P3_START + P3_SECT))        # sectors: an 8 GB card is the minimum
+P3_START=8527872;  P3_SECT=131072       # 64 MiB overlay (0xDA), right after p2
+MIN_CARD=$((P3_START + P3_SECT))        # sectors: 4.13 GiB, about 4.5 GB on the box
 
 if [ -z "$GOYA_TEST" ]; then
   mkdir -p "$W" && unzip -o "$ZIP" -x 'rootfs/*' -d "$W" >/dev/null || die "cannot unpack the zip"
@@ -35,7 +45,11 @@ else
   SECTORS=$(( $(stat -c %s "$SD") / 512 ))
 fi
 case "$SD" in *mmcblk0*) die "refusing to touch the internal storage";; esac
-[ "$SECTORS" -ge "$MIN_CARD" ] || die "card too small: need 8 GB or more"
+# Say what was measured, not what the box said: "8 GB" cards come in several real
+# sizes, and a message that only repeats the label leaves the user guessing.
+if [ "$SECTORS" -lt "$MIN_CARD" ]; then
+  die "card too small: $((SECTORS / 2048)) MiB, need $((MIN_CARD / 2048)) MiB"
+fi
 
 le32() { printf '%02x%02x%02x%02x' $(($1 & 255)) $(($1 >> 8 & 255)) $(($1 >> 16 & 255)) $(($1 >> 24 & 255)); }
 entry() { printf '00feffff%02xfeffff%s%s' "$1" "$(le32 "$2")" "$(le32 "$3")"; }  # type start size

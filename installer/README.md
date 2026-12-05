@@ -10,9 +10,19 @@ Card layout (same as jakaco/goya-ios-port `format-card.sh`, so both tools agree)
 |---|---|---|---|---|
 | 1 | 8192 | 2 GiB | 0x0C FAT32 "DARWIN" | loader, kernel, device tree, ramdisk, `\goya\` |
 | 2 | 4202496 | 2 GiB | 0xAF | iOS root filesystem |
-| 3 | 16777216 | 64 MiB | 0xDA | boot overlay |
+| 3 | 8527872 | 64 MiB | 0xDA | boot overlay |
 
-Minimum card: 8 GB.
+Minimum card: **4.13 GiB, about 4.5 GB on the box** — the size of the three
+partitions, nothing more.
+
+The overlay used to sit at the 8 GiB mark, so the installer demanded a card of
+16 777 216 sectors. No card sold as "8 GB" has that: 8 GB is 8 000 000 000 bytes
+(15 663 104 sectors, 7.29 GiB), and a card that really holds 8 GB is the same.
+A 7.36 GiB card was refused with "need 8 GB or more" while having room to spare.
+p3 now starts right after p2; p1 and p2 keep their fixed sizes because
+`p1-empty.img.gz` and `root.hfs` were made for exactly those.
+
+The size check reports what it measured: `card too small: 4096 MiB, need 4228 MiB`.
 
 - **Update** (card already has this layout): copies `p1/` to the card; if `/goya/root.hfs.gz`
   is on p1 it is checked (`gzip -t`) and written to p2.

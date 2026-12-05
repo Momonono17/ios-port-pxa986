@@ -4,18 +4,22 @@ set -e
 U=$(cd "$(dirname "$0")/.." && pwd)/zip-src/META-INF/com/google/android/update-binary
 T=$(mktemp -d); IMG=$T/sd.img
 truncate -s 9G "$IMG"
-check_mbr() { python3 - "$IMG" <<'PY'
+# One python process per check, fed by a pipe rather than a heredoc: a heredoc
+# inside a shell function reads the function's own source as stdin when it is
+# called from a loop, and the error it gives ("MemoryError") says nothing about
+# that.
+check_mbr() { python3 -c '
 import sys,struct
-d=open(sys.argv[1],'rb').read(512)
-assert d[510:512]==b'\x55\xaa'
+d=open(sys.argv[1],"rb").read(512)
+assert d[510:512]==b"\x55\xaa"
 def e(n):
-    b=d[446+16*n:462+16*n]; return b[4],struct.unpack('<II',b[8:16])
+    b=d[446+16*n:462+16*n]; return b[4],struct.unpack("<II",b[8:16])
 assert e(0)==(0x0c,(8192,4194304)),e(0)
 assert e(1)==(0xaf,(4202496,4194304)),e(1)
-assert e(2)==(0xda,(16777216,131072)),e(2)
+assert e(2)==(0xda,(8527872,131072)),e(2)
 assert e(3)[0]==0
-print('MBR ok')
-PY
+print(sys.argv[2]+": MBR ok")
+' "$1" "$2"
 }
 # 1. blank card, no marker -> must refuse and leave the card untouched
 if GOYA_TEST=1 GOYA_SD=$IMG GOYA_ZIPDIR=$T sh "$U" 1 1 x >$T/o1 2>&1; then echo "FAIL: erased without marker"; exit 1; fi
@@ -24,7 +28,7 @@ grep -q GOYA_ERASE_ME $T/o1
 echo "refuses without marker: ok"
 # 2. with marker -> layout written
 GOYA_TEST=1 GOYA_ERASE=1 GOYA_SD=$IMG GOYA_ZIPDIR=$T sh "$U" 1 1 x >$T/o2 2>&1
-check_mbr
+check_mbr "$IMG" "9 GiB card"
 # 3. second run on a prepared card -> no erase needed, still ok
 GOYA_TEST=1 GOYA_SD=$IMG GOYA_ZIPDIR=$T sh "$U" 1 1 x >$T/o3 2>&1
 grep -q "Done" $T/o3; echo "update on prepared card: ok"
@@ -46,6 +50,26 @@ cmp $T/z/boot/boot.img $T/kernel.part && echo "boot image flashed and verified: 
 printf 'NOTBOOT!' > $T/w/boot/boot.img; : > $T/kernel2.part
 if GOYA_TEST=1 GOYA_SD=$IMG GOYA_ZIPDIR=$T/w GOYA_BOOT_DEV=$T/kernel2.part sh "$U" 1 1 x >/dev/null 2>&1; then echo "FAIL: bad boot image flashed"; exit 1; fi
 [ ! -s $T/kernel2.part ] && echo "bad boot image refused: ok"
+# 3c. real card sizes: a card sold as 8 GB is not 8 GiB, and the installer used
+# to demand the 8 GiB mark, so it refused cards it could use. 7.36 GiB (15 073 280
+# sectors, a typical "8 GB" card) and exactly 8 000 000 000 bytes must both pass,
+# and the MBR must still be the same three partitions.
+for SIZE in 7360M 8000000000 ; do
+  IMG2=$T/sd-$SIZE.img
+  # truncate, not head: the installer reads the size, it never reads the whole card
+  truncate -s $SIZE $IMG2
+  GOYA_TEST=1 GOYA_ERASE=1 GOYA_SD=$IMG2 GOYA_ZIPDIR=$T sh "$U" 1 1 x >$T/o-size 2>&1 \
+    || { echo "FAIL: a $SIZE card was refused"; cat $T/o-size; exit 1; }
+  check_mbr "$IMG2" "$SIZE"
+  echo "$SIZE card accepted: ok"
+done
+# 3d. a card below the three partitions is refused, and says the real size
+truncate -s 4G $T/small.img
+if GOYA_TEST=1 GOYA_ERASE=1 GOYA_SD=$T/small.img GOYA_ZIPDIR=$T sh "$U" 1 1 x >$T/o5 2>&1; then
+  echo "FAIL: a 4 GiB card was accepted"; exit 1
+fi
+grep -q "card too small: 4096 MiB, need 4228 MiB" $T/o5 || { cat $T/o5; echo "FAIL: size message"; exit 1; }
+echo "too-small card refused with its real size: ok"
 # 4. internal storage is refused
 if GOYA_TEST=1 GOYA_SD=$T/mmcblk0.img sh "$U" 1 1 x >/dev/null 2>&1; then echo "FAIL: mmcblk0"; exit 1; fi
 echo "all installer checks passed"; rm -rf "$T"
