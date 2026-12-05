@@ -15,6 +15,7 @@
 # it -- which is why `as` alone is enough and a cross compiler is optional.
 
 CROSS   ?= arm-none-eabi-
+CC      := $(CROSS)gcc
 AS      := $(CROSS)as
 LD      := $(CROSS)ld
 OBJCOPY := $(CROSS)objcopy
@@ -31,8 +32,8 @@ LDFLAGS := -T gdboot.ld -nostdlib -static --defsym=LOAD_ADDR=$(LOAD_ADDR) \
 # report "gdboot.elf: No such file or directory" right after building it.
 all: gdboot.bin
 
-gdboot.elf: start.o gdboot.ld
-	$(LD) $(LDFLAGS) -o $@ start.o
+gdboot.elf: start.o gdload.o gdboot.ld
+	$(LD) $(LDFLAGS) -o $@ start.o gdload.o
 	@$(NM) $@ | grep -q ' _start' || \
 	  { echo "ERROR: _start is missing"; exit 1; }
 	@$(NM) $@ | grep -q ' gdboot_payload_offset' || \
@@ -42,6 +43,9 @@ gdboot.elf: start.o gdboot.ld
 
 start.o: start.S
 	$(AS) $(ASFLAGS) -o $@ $<
+
+gdload.o: gdload.c
+	$(CC) -c -Os -marm -mcpu=cortex-a9 -mfloat-abi=soft -ffreestanding -fno-builtin -fno-pic -fno-stack-protector -fno-tree-loop-distribute-patterns -fno-unwind-tables -fno-asynchronous-unwind-tables -std=gnu99 -o $@ $<
 
 gdboot.bin: gdboot.elf
 	$(OBJCOPY) -O binary $< $@

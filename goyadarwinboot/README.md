@@ -47,6 +47,28 @@ En cas d'échec il **s'arrête** (`wfi`) avec un message précis au lieu de
 redémarrer : un bootloader muet transforme un fichier invalide en « matériel
 cassé ».
 
+## Deuxième moitié : `gdload.c` (ajoutée le 2026-12-05)
+
+Avant, le chargeur sautait directement au PC du Mach-O. Ce PC est une adresse
+**virtuelle** (`0x800cd8e0`) et la MMU est coupée : le saut tombait dans le vide
+et la tablette redémarrait aussitôt. `gdload.c` fait maintenant ce que
+`GoyaDarwinBoot.efi` de jakaco fait :
+
+- copie chaque segment à `0x17300000 + (vmaddr - 0x80000000)`, met la zone à zéro
+  (BSS et première table L1 à `topOfKernelData`) ;
+- construit `boot_args` (virtBase, physBase, memSize, topOfKernelData, vidéo
+  `0x17000000` 1024x600x32, ligne de commande `-v debug=0x14e rd=md0 cpus=1`) ;
+- vide les caches, coupe la MMU, saute à l'entrée **physique** avec `r0 = boot_args`.
+
+À l'écran, des carrés en haut à gauche (ligne 40-56) : 1 vert = le code C tourne,
+2 = Mach-O compris, 3 = mémoire effacée, 4 = segments copiés, 5 bleu = on entre dans
+le noyau. Un carré **rouge** = refus (Mach-O invalide ou adresses hors zone).
+
+La pile est à `0x2F000000` (DRAM libre sous l'image) : en `.bss` elle recouvrait le
+noyau ajouté à la suite du blob.
+
+Pas encore : arbre de périphériques (`deviceTreeP = 0`), ramdisk.
+
 ## Ce qu'il ne fait pas (encore)
 
 - pas de MMU, pas de caches, pas d'arbre de périphériques ;

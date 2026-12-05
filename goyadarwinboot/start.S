@@ -143,7 +143,7 @@ gdboot_entry:
 
     /* A stack. The bootloader's stack is not ours to use: it may point into
      * memory we are about to overwrite with the kernel. */
-    ldr     sp, =gdboot_stack_top
+    ldr     sp, =0x2F000000          /* free DRAM below the image: a .bss stack would overlap the appended kernel */
 
     /* Say we are alive before doing anything that can fail: a blob that runs
      * and prints nothing is indistinguishable from one that never ran. */
@@ -195,13 +195,93 @@ gdboot_magic_ok:
     ldr     r0, =msg_jump
     bl      gdboot_puts
 
-    /* From here on, nothing may return: the kernel owns the machine. */
+    /* r5 = Mach-O header (in the image), r4 = entry (a virtual address).
+     * Copy the segments where XNU wants them and build boot_args. */
     ldr     r4, =gdboot_kernel_entry
-    ldr     r4, [r4]
+    ldr     r2, [r4]                    /* entry_virt */
+    mov     r0, r5                      /* kernel */
+    mvn     r1, #0                      /* size unknown: the C code bounds-checks nothing past it */
+    bl      gdload                      /* r0 = boot_args, r1 = entry (physical) */
+    cmp     r0, #0
+    beq     gdboot_load_failed
+
     ldr     r5, =gdboot_status
     mov     r6, #1
     str     r6, [r5]
-    bx      r4
+    b       gdboot_enter_kernel         /* does not return */
+
+gdboot_load_failed:
+    ldr     r0, =msg_load_failed
+    b       gdboot_fail
+
+/* ---- gdboot_enter_kernel -------------------------------------------------
+ * In: r0 = boot_args (physical), r1 = kernel entry (physical).
+ * Leaves the bootloader's MMU/cache state (XNU's locore builds its own page
+ * tables and must start with the MMU off) and enters the kernel. Registers
+ * only: no stack use once the D-cache is off. Same sequence as jakaco's
+ * DarwinJump.S (BSD-2-Clause-Patent). */
+gdboot_enter_kernel:
+    cpsid   if
+    mov     r11, r1
+    mov     r12, r0
+    mrc     p15, 0, r2, c1, c0, 0
+    bic     r2, r2, #(1 << 2)           /* D-cache off */
+    mcr     p15, 0, r2, c1, c0, 0
+    dsb
+    isb
+    mrc     p15, 1, r0, c0, c0, 1       /* CLIDR */
+    ands    r3, r0, #0x07000000
+    mov     r3, r3, lsr #23
+    beq     5f
+    mov     r10, #0
+1:  add     r2, r10, r10, lsr #1
+    mov     r1, r0, lsr r2
+    and     r1, r1, #7
+    cmp     r1, #2
+    blt     4f
+    mcr     p15, 2, r10, c0, c0, 0
+    isb
+    mrc     p15, 1, r1, c0, c0, 0       /* CCSIDR */
+    and     r2, r1, #7
+    add     r2, r2, #4
+    ldr     r4, =0x3FF
+    ands    r4, r4, r1, lsr #3
+    clz     r5, r4
+    ldr     r7, =0x7FFF
+    ands    r7, r7, r1, lsr #13
+2:  mov     r9, r4
+3:  orr     r6, r10, r9, lsl r5
+    orr     r6, r6, r7, lsl r2
+    mcr     p15, 0, r6, c7, c14, 2      /* clean+invalidate by set/way */
+    subs    r9, r9, #1
+    bge     3b
+    subs    r7, r7, #1
+    bge     2b
+4:  add     r10, r10, #2
+    cmp     r3, r10
+    bgt     1b
+5:  mov     r10, #0
+    mcr     p15, 2, r10, c0, c0, 0
+    dsb
+    isb
+    mrc     p15, 0, r2, c1, c0, 0
+    bic     r2, r2, #(1 << 0)           /* MMU off */
+    bic     r2, r2, #(1 << 11)
+    bic     r2, r2, #(1 << 12)          /* I-cache off */
+    mcr     p15, 0, r2, c1, c0, 0
+    dsb
+    isb
+    mov     r2, #0
+    mcr     p15, 0, r2, c7, c5, 0
+    mcr     p15, 0, r2, c7, c5, 6
+    mcr     p15, 0, r2, c8, c7, 0
+    dsb
+    isb
+    mov     r0, r12                     /* r0 = boot_args */
+    mov     r1, #0
+    mov     r2, #0
+    bx      r11
+    .ltorg
 
 /* ---- failure paths: say what is wrong, then stop ---------------------------
  * A bootloader that resets on failure hides the reason; a bootloader that
@@ -344,6 +424,7 @@ msg_bad_endian:     .asciz  "GoyaDarwinBoot: Mach-O is byte-swapped, this ARM is
 msg_bad_cpu:        .asciz  "GoyaDarwinBoot: Mach-O is not for ARM\n"
 msg_bad_filetype:   .asciz  "GoyaDarwinBoot: Mach-O is not MH_EXECUTE\n"
 msg_no_entry:       .asciz  "GoyaDarwinBoot: no LC_UNIXTHREAD, no entry point\n"
+msg_load_failed:    .asciz  "GoyaDarwinBoot: cannot place the kernel (see the red bar)\n"
 msg_halted:         .asciz  "GoyaDarwinBoot: halted\n"
 
     .section .bss

@@ -80,9 +80,17 @@ def assemble(assembler, load_addr, outdir):
     # ld and objcopy next to the assembler: arm-none-eabi-as sits beside
     # arm-none-eabi-ld, and a cross gcc knows its own tools.
     ld, objcopy, nm = sibling_tools(assembler)
+    # The second half (gdload.c) places the Mach-O segments and builds boot_args.
+    cc = ld[: -len("ld")] + "gcc"
+    cobj = os.path.join(outdir, "gdload.o")
+    run([cc, "-c", "-Os", "-marm", "-mcpu=cortex-a9", "-mfloat-abi=soft",
+         "-ffreestanding", "-fno-builtin", "-fno-pic", "-fno-stack-protector",
+         "-fno-tree-loop-distribute-patterns", "-fno-unwind-tables",
+         "-fno-asynchronous-unwind-tables", "-std=gnu99",
+         "-o", cobj, os.path.join(SRC, "gdload.c")])
     run([ld, "-T", os.path.join(SRC, "gdboot.ld"), "-nostdlib", "-static",
          "--build-id=none", "--defsym=LOAD_ADDR=%s" % load_addr,
-         "-o", elf, obj])
+         "-o", elf, obj, cobj])
     run([objcopy, "-O", "binary", elf, raw])
 
     syms = {}

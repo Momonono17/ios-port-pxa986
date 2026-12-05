@@ -34,7 +34,7 @@ SECTIONS
 
     .rodata : { *(.rodata .rodata.*) }
 
-    .data : { *(.data .data.*) }
+    .data : { *(.data .data.*) . = ALIGN(4); }
 
     /* NOLOAD: .bss occupies no bytes in the file, so it must not move the end of
      * the image. Without this, __gdboot_end counted the 4 KiB stack and the
