@@ -1,0 +1,226 @@
+"""Assemble GoyaDarwinBoot, append a kernel to it, and wrap the result in a
+boot.img.
+
+Three things are done here rather than by hand, because all three are places
+where a byte can silently go wrong:
+
+  * the blob is assembled and its payload offset is read back from the ELF
+    symbol table, so the value the bootloader uses is the one the assembler
+    produced -- not a number copied into a second file;
+  * the kernel is checked before it is appended: a Mach-O, for ARM, executable.
+    A blob that carries the wrong file boots into a hang that looks like broken
+    hardware, and the tablet says nothing;
+  * the boot.img header is written by tools/make_bootimg.py, which reads its own
+    header back afterwards.
+
+Usage:
+    python tools/goyadarwinboot.py --kernel out/mach_kernel.release.pxa988 \\
+        --out test/boot-gdboot.img [--load-addr 0x30000800] [--make LOAD_ADDR=...]
+
+The assembly step needs an ARM assembler (`arm-none-eabi-as`, or a cross gcc
+with `-c`). It is not on a plain Windows box; run it in CI, or point --as at
+one.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+SRC = os.path.join(ROOT, "goyadarwinboot")
+
+# The Mach-O constants this loader cares about, named once.
+MH_MAGIC = 0xFEEDFACE
+MH_CIGAM = 0xCEFAEDFE
+CPU_TYPE_ARM = 12
+MH_EXECUTE = 2
+LC_UNIXTHREAD = 5
+ARM_THREAD_STATE = 1
+
+
+def find_assembler(explicit=None):
+    """An ARM assembler, or a cross gcc that can act as one."""
+    if explicit:
+        return explicit
+    for name in ("arm-none-eabi-as", "arm-linux-gnueabi-as", "arm-linux-gnueabihf-as"):
+        path = shutil.which(name)
+        if path:
+            return path
+    for name in ("arm-none-eabi-gcc", "arm-linux-gnueabi-gcc"):
+        path = shutil.which(name)
+        if path:
+            return path + " -c -x assembler-with-cpp"
+    return None
+
+
+def assemble(assembler, load_addr, outdir):
+    """Assemble and link the blob; return the raw binary and its symbols.
+
+    The link is done with the same tools the assembler came from, so a cross gcc
+    installation is used end to end rather than mixed with the host's linker.
+    """
+    os.makedirs(outdir, exist_ok=True)
+    obj = os.path.join(outdir, "start.o")
+    elf = os.path.join(outdir, "gdboot.elf")
+    raw = os.path.join(outdir, "gdboot.bin")
+
+    as_cmd = assembler.split() + ["-mcpu=cortex-a9", "-mfloat-abi=soft",
+                                  "-o", obj, os.path.join(SRC, "start.S")]
+    run(as_cmd)
+
+    # ld and objcopy next to the assembler: arm-none-eabi-as sits beside
+    # arm-none-eabi-ld, and a cross gcc knows its own tools.
+    ld, objcopy, nm = sibling_tools(assembler)
+    run([ld, "-T", os.path.join(SRC, "gdboot.ld"), "-nostdlib", "-static",
+         "-Wl,--build-id=none", "-Wl,--defsym,LOAD_ADDR=%s" % load_addr,
+         "-o", elf, obj])
+    run([objcopy, "-O", "binary", elf, raw])
+
+    syms = {}
+    for line in subprocess.run([nm, elf], capture_output=True, text=True,
+                               check=True).stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 3:
+            syms[parts[2]] = int(parts[0], 16)
+    for needed in ("_start", "gdboot_payload_offset", "__gdboot_end",
+                   "gdboot_entry", "gdboot_kernel_entry"):
+        if needed not in syms:
+            raise SystemExit("error: %s is not in the assembled blob" % needed)
+
+    with open(raw, "rb") as f:
+        blob = f.read()
+    return blob, syms
+
+
+def sibling_tools(assembler):
+    """ld, objcopy and nm that belong to the same toolchain as the assembler."""
+    first = assembler.split()[0]
+    if first.endswith("-as"):
+        prefix = first[: -len("as")]
+        return prefix + "ld", prefix + "objcopy", prefix + "nm"
+    if first.endswith("-gcc"):
+        prefix = first[: -len("gcc")]
+        return prefix + "ld", prefix + "objcopy", prefix + "nm"
+    return "ld", "objcopy", "nm"
+
+
+def run(cmd):
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise SystemExit("error: %s\n%s" % (" ".join(cmd), p.stderr.strip()))
+
+
+def check_kernel(data):
+    """Refuse anything that is not a Mach-O for ARM.
+
+    The same checks the bootloader makes, done here as well so a bad kernel is
+    caught on the build machine and not as a magenta screen on the tablet.
+    """
+    if len(data) < 28:
+        raise SystemExit("error: the kernel is %d bytes, too short for a Mach-O header"
+                         % len(data))
+    magic, cputype, cpusubtype, filetype, ncmds, sizeofcmds, flags = struct.unpack(
+        "<7I", data[:28])
+    if magic == MH_CIGAM:
+        raise SystemExit("error: the kernel is a byte-swapped Mach-O (big endian)")
+    if magic != MH_MAGIC:
+        raise SystemExit("error: the kernel does not start with the Mach-O magic "
+                         "(0x%08x); is it the right file?" % magic)
+    if cputype != CPU_TYPE_ARM:
+        raise SystemExit("error: the kernel's cputype is %d, not ARM (12)" % cputype)
+    if filetype != MH_EXECUTE:
+        raise SystemExit("error: the kernel's filetype is %d, not MH_EXECUTE (2)"
+                         % filetype)
+
+    # The entry point, read the same way the bootloader reads it. If this finds
+    # nothing, the bootloader would stop with "no LC_UNIXTHREAD": better to say
+    # so now.
+    entry = None
+    off = 28
+    for _ in range(ncmds):
+        if off + 8 > len(data):
+            break
+        cmd, cmdsize = struct.unpack("<2I", data[off:off + 8])
+        if cmdsize < 8:
+            break
+        if cmd == LC_UNIXTHREAD:
+            flavour, count = struct.unpack("<2I", data[off + 8:off + 16])
+            if flavour == ARM_THREAD_STATE and count >= 17:
+                entry = struct.unpack("<I", data[off + 16 + 15 * 4:off + 16 + 15 * 4 + 4])[0]
+        off += cmdsize
+    if entry is None:
+        raise SystemExit("error: no LC_UNIXTHREAD in the kernel, so there is no entry "
+                         "point to jump to")
+    return entry
+
+
+def build(kernel_path, out_path, load_addr, assembler=None, keep=None):
+    with open(kernel_path, "rb") as f:
+        kernel = f.read()
+    entry = check_kernel(kernel)
+
+    asm = find_assembler(assembler)
+    if not asm:
+        raise SystemExit(
+            "error: no ARM assembler found.\n"
+            "       install one (apt-get install gcc-arm-none-eabi) or pass --as.\n"
+            "       Nothing was written.")
+
+    workdir = keep or os.path.join(os.path.dirname(os.path.abspath(out_path)) or ".",
+                                   "gdboot-work")
+    blob, syms = assemble(asm, load_addr, workdir)
+
+    payload_off = syms["__gdboot_end"] - syms["_start"]
+    if payload_off != len(blob):
+        raise SystemExit("error: the payload offset (%d) is not where the blob ends (%d)"
+                         % (payload_off, len(blob)))
+
+    image = blob + kernel
+    with open(os.path.join(workdir, "gdboot-payload.bin"), "wb") as f:
+        f.write(image)
+
+    # The boot.img header: the loader is what the bootloader loads, so the
+    # address in the header is the loader's link address.
+    sys.path.insert(0, HERE)
+    import make_bootimg
+    img = make_bootimg.build(image, b"", b"",
+                             cmdline="console=ttyS2,115200 rd=disk0s2 -v",
+                             name="gdboot",
+                             kernel_addr=int(load_addr, 0))
+    with open(out_path, "wb") as f:
+        f.write(img)
+
+    print("GoyaDarwinBoot: %d bytes, linked at %s" % (len(blob), load_addr))
+    print("  payload at blob+0x%x, kernel %d bytes" % (payload_off, len(kernel)))
+    print("  kernel entry 0x%08x (LC_UNIXTHREAD)" % entry)
+    print("  %s: %d bytes" % (out_path, len(img)))
+    return len(img)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--kernel", required=True, help="Mach-O armv7 kernel to boot")
+    ap.add_argument("--out", required=True, help="boot.img to write")
+    ap.add_argument("--load-addr", default="0x30000800",
+                    help="where the bootloader loads the image (U-Boot: 0x30000800, "
+                         "S-Boot: 0x10008000)")
+    ap.add_argument("--as", dest="assembler", default=None,
+                    help="ARM assembler to use (default: arm-none-eabi-as if found)")
+    ap.add_argument("--keep", default=None, help="directory for the intermediate files")
+    args = ap.parse_args(argv)
+
+    try:
+        build(args.kernel, args.out, args.load_addr, args.assembler, args.keep)
+    except SystemExit:
+        raise
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

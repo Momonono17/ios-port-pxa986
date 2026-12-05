@@ -1,0 +1,91 @@
+# Build GoyaDarwinBoot, and put a real kernel inside it.
+#
+# The loader is assembled with an ARM assembler (arm-none-eabi-as), appended to
+# the release kernel, and wrapped in a boot.img -- which is the file to flash.
+#
+# Two images, because the bootloader decides where it loads:
+#   boot-gdboot-uboot.img   linked at 0x30000800 (U-Boot, fastboot boot)
+#   boot-gdboot-sboot.img   linked at 0x10008000 (Samsung S-Boot, fastboot flash)
+#
+# The kernel inside is out/mach_kernel.release.pxa988, built by the build-xnu-hd2
+# workflow and committed here. It is a Mach-O armv7: nothing on this tablet can
+# start it directly, which is what the loader is for.
+
+name: goyadarwinboot
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "goyadarwinboot/**"
+      - "tools/goyadarwinboot.py"
+      - "tools/make_bootimg.py"
+      - ".github/workflows/goyadarwinboot.yml"
+
+jobs:
+  loader:
+    name: Assemble, append the kernel, wrap in a boot.img
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the ARM assembler
+        run: |
+          sudo apt-get update
+          # as/ld/objcopy for ARM only: the loader is pure assembly, no libc.
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi
+          arm-none-eabi-as --version | head -1
+
+      - name: Build the loader alone
+        run: |
+          cd goyadarwinboot
+          make LOAD_ADDR=0x30000800
+          # A blob that is not linked where it says it is cannot run: read the
+          # entry point back out of the ELF instead of trusting the command line.
+          arm-none-eabi-nm gdboot.elf | grep -E ' (_start|__gdboot_end|gdboot_entry)$'
+
+      - name: Build both boot images
+        run: |
+          mkdir -p test
+          python3 tools/goyadarwinboot.py \
+            --kernel out/mach_kernel.release.pxa988 \
+            --out test/boot-gdboot-uboot.img --load-addr 0x30000800
+          python3 tools/goyadarwinboot.py \
+            --kernel out/mach_kernel.release.pxa988 \
+            --out test/boot-gdboot-sboot.img --load-addr 0x10008000
+
+      - name: Read the images back
+        run: |
+          # The header, the payload offset and the Mach-O header after it, read
+          # from the finished file: this is what the tablet will see.
+          python3 - <<'PY'
+          import struct, sys
+          sys.path.insert(0, "tools")
+          import make_bootimg
+
+          for path in ("test/boot-gdboot-uboot.img", "test/boot-gdboot-sboot.img"):
+              data = open(path, "rb").read()
+              info = make_bootimg.parse(data)
+              payload = info["kernel"]
+              print(path)
+              print("  kernel %d bytes at 0x%08x" % (len(payload), info["kernel_addr"]))
+              print("  identity %r" % payload[4:12])
+              off = struct.unpack("<I", payload[16:20])[0]
+              magic, cputype, _, filetype = struct.unpack("<4I", payload[off:off+16])
+              print("  payload at +0x%x: magic 0x%08x cputype %d filetype %d"
+                    % (off, magic, cputype, filetype))
+              assert payload[:4] != b"\xce\xfa\xed\xfe", "the blob is not first"
+              assert magic == 0xfeedface and cputype == 12 and filetype == 2
+          print("both images: OK")
+          PY
+
+      - name: Keep the images
+        uses: actions/upload-artifact@v4
+        with:
+          name: goyadarwinboot-${{ github.run_number }}
+          path: |
+            test/boot-gdboot-uboot.img
+            test/boot-gdboot-sboot.img
+            goyadarwinboot/gdboot.elf
+            goyadarwinboot/gdboot.bin
+          if-no-files-found: error
