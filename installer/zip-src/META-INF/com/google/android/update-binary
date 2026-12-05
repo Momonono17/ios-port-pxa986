@@ -1,6 +1,7 @@
 #!/sbin/sh
-# Goya iOS installer: writes the SD card (mmcblk1) ONLY. The internal eMMC
-# (mmcblk0) is never opened for writing by this script.
+# Goya iOS installer. Writes the SD card (mmcblk1). The internal eMMC is written in ONE case
+# only: a boot/boot.img inside the zip (the U-Boot image) is flashed to the KERNEL partition
+# (by-name), after every SD step succeeded and after checking it is an Android boot image.
 #
 #   update (default)   card already has our layout (p1 FAT32 0x0C, p2 0xAF):
 #                      copies the boot files to p1 and, if /goya/root.hfs.gz is
@@ -9,7 +10,7 @@
 #                      card's first FAT partition. Rebuilds the MBR (p1/p2/p3)
 #                      and the FAT32 on p1: the card's data is lost.
 #
-# Test hooks (never set on the tablet): GOYA_TEST=1 GOYA_SD=<file> GOYA_ZIPDIR=<dir>
+# Test hooks (never set on the tablet): GOYA_TEST=1 GOYA_SD=<file> GOYA_ZIPDIR=<dir> GOYA_BOOT_DEV=<file>
 OUTFD=${2:-1}
 ZIP=$3
 W=${GOYA_ZIPDIR:-/tmp/goya-installer}
@@ -22,14 +23,15 @@ P3_START=16777216; P3_SECT=131072       # 64 MiB overlay (0xDA) at the 8 GiB mar
 MIN_CARD=$((P3_START + P3_SECT))        # sectors: an 8 GB card is the minimum
 
 if [ -z "$GOYA_TEST" ]; then
-  mkdir -p "$W" && unzip -o "$ZIP" -d "$W" >/dev/null || die "cannot unpack the zip"
+  mkdir -p "$W" && unzip -o "$ZIP" -x 'rootfs/*' -d "$W" >/dev/null || die "cannot unpack the zip"
   DEV=$(getprop ro.product.device 2>/dev/null)
   case "$DEV" in goyawifi|goya*|t110*) ;; *) die "this installer is for the SM-T110 (goyawifi), not '$DEV'";; esac
   [ "$(cat /sys/block/mmcblk1/device/type 2>/dev/null)" = SD ] || die "mmcblk1 is not an SD card: insert the card"
   SD=/dev/block/mmcblk1; P1=${SD}p1; P2=${SD}p2
+  BOOT_DEV=/dev/block/platform/sdhci-pxav3.2/by-name/KERNEL
   SECTORS=$(awk '$4=="mmcblk1"{print $3*2}' /proc/partitions)
 else
-  SD=$GOYA_SD; P1=$GOYA_SD.p1; P2=$GOYA_SD.p2
+  SD=$GOYA_SD; P1=$GOYA_SD.p1; P2=$GOYA_SD.p2; BOOT_DEV=$GOYA_BOOT_DEV
   SECTORS=$(( $(stat -c %s "$SD") / 512 ))
 fi
 case "$SD" in *mmcblk0*) die "refusing to touch the internal storage";; esac
@@ -87,17 +89,33 @@ if [ -z "$GOYA_TEST" ]; then
   cp -r "$W/p1/." $M/ && sync || die "copy to p1 failed"
 fi
 
-ROOT=$M/goya/root.hfs.gz
-if [ -z "$GOYA_TEST" ] && [ -f "$ROOT" ]; then
-  say "Checking root.hfs.gz"
-  gzip -t "$ROOT" || die "root.hfs.gz is corrupt"
-  say "Writing the iOS root to p2 (a few minutes)"
-  gzip -dc "$ROOT" | dd of="$P2" bs=1M 2>/dev/null || die "write to p2 failed"
-  sync
+ROOTSRC=
+if [ -n "$ZIP" ] && unzip -l "$ZIP" 2>/dev/null | grep -q ' rootfs/root.hfs.gz$'; then
+  ROOTSRC=zip
+elif [ -z "$GOYA_TEST" ] && [ -f "$M/goya/root.hfs.gz" ]; then
+  ROOTSRC=p1
+fi
+rootstream() { if [ "$ROOTSRC" = zip ]; then unzip -p "$ZIP" rootfs/root.hfs.gz; else cat "$M/goya/root.hfs.gz"; fi; }
+if [ -n "$ROOTSRC" ]; then
+  say "Checking the iOS root ($ROOTSRC)"
+  rootstream | gzip -t || die "root.hfs.gz is corrupt"
+  say "Writing the iOS root to p2 (several minutes)"
+  rootstream | gzip -dc | dd of="$P2" bs=1M conv=notrunc 2>/dev/null || die "write to p2 failed"
+  [ -z "$GOYA_TEST" ] && sync
   say "Root written"
-elif [ -z "$GOYA_TEST" ]; then
-  say "No /goya/root.hfs.gz on the card: skipping the iOS root (build it on a PC from your own IPSW)"
+else
+  say "No iOS root in the zip or at /goya/root.hfs.gz on the card: p2 left as it is"
 fi
 [ -z "$GOYA_TEST" ] && umount $M
-say "Done. Only the SD card was written."
+if [ -f "$W/boot/boot.img" ]; then
+  B=$W/boot/boot.img
+  [ "$(head -c 8 "$B")" = "ANDROID!" ] || die "boot/boot.img is not an Android boot image: not flashing"
+  [ -n "$BOOT_DEV" ] && { [ -e "$BOOT_DEV" ] || [ -n "$GOYA_TEST" ]; } || die "KERNEL partition not found: not flashing"
+  say "Flashing boot/boot.img (U-Boot) to the KERNEL partition"
+  dd if="$B" of="$BOOT_DEV" bs=1M conv=notrunc 2>/dev/null || die "boot flash failed"
+  [ -z "$GOYA_TEST" ] && sync
+  cmp -n "$(stat -c %s "$B")" "$B" "$BOOT_DEV" || die "boot flash verify failed"
+  say "Boot partition verified"
+fi
+say "Done."
 exit 0
