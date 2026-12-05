@@ -55,8 +55,11 @@ jobs:
       - name: What came out
         if: always()
         run: |
-          CFG=$(echo "${{ inputs.config }}" | tr 'a-z' 'A-Z')
-          K="$HOME/ios-port/build/xnu/obj/${CFG}_ARM_PXA988/mach_kernel"
+          # Uppercase, because that is how the build names its object directory:
+          # release becomes RELEASE_ARM_PXA988. A lowercase path in the upload step
+          # silently matched nothing and uploaded only the log.
+          echo "KCFG=$(echo "${{ inputs.config }}" | tr 'a-z' 'A-Z')" >> "$GITHUB_ENV"
+          K="$HOME/ios-port/build/xnu/obj/$(echo "${{ inputs.config }}" | tr 'a-z' 'A-Z')_ARM_PXA988/mach_kernel"
           if [ -f "$K" ]; then
             ls -l "$K"
             file "$K" || true
@@ -79,6 +82,6 @@ jobs:
           # only way to see what stopped, and the runner is gone afterwards.
           path: |
             /tmp/build-all.log
-            ~/ios-port/build/xnu/obj/${{ inputs.config }}_ARM_PXA988/mach_kernel
+            ~/ios-port/build/xnu/obj/${{ env.KCFG }}_ARM_PXA988/mach_kernel
           if-no-files-found: warn
           retention-days: 14
