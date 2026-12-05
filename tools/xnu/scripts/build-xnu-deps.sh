@@ -64,7 +64,10 @@ OLDC="-Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-erro
 # --- host compiler wrapper for XNU's SETUP tools ---
 cat > $PREFIX/bin/host-clang <<W
 #!/bin/bash
-exec clang $OLDC "\$@"
+# Host tools must link with the system linker: the toolchain's bin/ (first on PATH) holds ld64,
+# which rejects GNU options such as -z.
+L=/usr/bin/ld.bfd; [ -x \$L ] || L=\$(command -v ld.lld-18 ld.lld | head -1)
+exec clang --ld-path=\$L $OLDC "\$@"
 W
 chmod +x $PREFIX/bin/host-clang
 
