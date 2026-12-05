@@ -75,6 +75,7 @@ jobs:
               # entry offset. Read the value the loader itself computes, which is
               # also what the builder compared with the end of the blob.
               off = struct.unpack("<I", payload[12:16])[0]
+              print("  offset word 0x%08x (blob %d bytes)" % (off, len(payload) - 6209108))
               magic, cputype, _, filetype = struct.unpack("<4I", payload[off:off+16])
               print("  payload at +0x%x: magic 0x%08x cputype %d filetype %d"
                     % (off, magic, cputype, filetype))
