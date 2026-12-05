@@ -16,6 +16,7 @@ noyau en artefact. Un run raté ne coûte plus une session.
 | `47509731729` | `E: Unable to locate package libkqueue-dev` | `apt-get install a b c` sort en 100 si **un** nom est inconnu, et n'installe **rien**. Ces deux paquets n'existent pas en 24.04. | installation paquet par paquet, les optionnels signalés, les obligatoires vérifiés après |
 | `47509946694` | `get-tcsh` → exit 1 | `apt-get download tcsh` → `apt-get` sans privilèges | `apt-get download` (télécharge sans root) |
 | `47510246938` | `install: cannot stat .../tcsh-root/bin/tcsh` | Ubuntu met tcsh dans `usr/bin/`, `/bin` vient d'un lien *usrmerge* absent du `.deb` | `find` du vrai binaire dans l'arbre décompressé |
+| `47510573147` | rien — **vert** | | `mach_kernel` 8,3 Mio, `Mach-O armv7`, symboles PXA988 présents |
 
 Les trois erreurs venaient du **script**, pas du noyau : cctools, libdispatch et
 xnu-deps compilent proprement sur le runner.
@@ -27,11 +28,37 @@ inconnu. Sur un runner, chaque run part d'une machine neuve : un échec est la
 faute du code, pas d'un reste d'état. C'est ce qui a permis de voir les trois
 causes ci-dessus en moins de vingt minutes.
 
+## Premier noyau produit : run `47510573147`, vert
+
+```
+-rwxr-xr-x  8301876  mach_kernel
+Mach-O armv7 executable, flags:<NOUNDEFS|PIE>
+cefaedfe 0c000000        (MH_MAGIC, CPU_TYPE_ARM, CPU_SUBTYPE_ARM_V7F = Cortex-A9)
+```
+
+Le board est dedans, pas seulement accepté par la config :
+
+```
+805975c0 T _PE_init_SocSupport_stub
+80597320 T _PXA988_framebuffer_init
+805960fc T _PXA988_get_timebase
+80596d8e T _PXA988_handle_interrupt
+80596bd2 T _PXA988_interrupt_init
+8059668a T _PXA988_timebase_init
+805979f2 t _PXA988_uart_init
+80595ef4 T _pxa988_debug_putc
+80580fe4 T __Z19ios7lab_register_sdP9IOService
+```
+
+Copie dans `out/mach_kernel.debug.pxa988` (8 301 876 o, sha256 `45f692f777e58c66…`).
+`NOUNDEFS` = aucun symbole non résolu : le lien est complet, ce n'est pas un objet
+à moitié lié.
+
 ## Ce qui reste
 
-1. `build-xnu-deps` et `get-tcsh` passent → lancer la compilation `debug arm pxa988`.
-2. Lire la fin de `/tmp/build-all.log` dans l'artefact à chaque échec : c'est la
-   seule trace qui reste du run.
-3. Quand `mach_kernel` sort : `tools/xnu/scripts/inspect-kernel.sh PXA988` donne
-   les segments et les symboles du board — la preuve que `pe_pxa988.c` est bien
-   dans le binaire.
+1. Le noyau existe ; ce qui n'est **pas** fait : le faire démarrer. Il faut un
+   chargeur (l'EFI `GoyaDarwinBoot`), un device tree, et un `boot.img` Android qui
+   l'embarque — `tools/make_bootimg.py` sait déjà faire le `boot.img`.
+2. `release arm pxa988` (non-debug) pour la tablette : le debug parle au port
+   série, pas à l'écran.
+3. Relire `/tmp/build-all.log` à chaque échec : c'est la seule trace qui reste du run.
