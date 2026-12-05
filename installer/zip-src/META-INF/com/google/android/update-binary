@@ -96,13 +96,14 @@ if ! mbr_ok; then
     mkdir -p /tmp/goya-probe
     mount -t vfat "$P1" /tmp/goya-probe 2>/dev/null && [ -f /tmp/goya-probe/GOYA_ERASE_ME ] && ERASE=1
     umount /tmp/goya-probe 2>/dev/null
+    [ -n "$GOYA_FORCE_ERASE" ] && ERASE=1   # bypass: no marker file needed
   else
     [ -n "$GOYA_ERASE" ] && ERASE=1
   fi
   if [ -n "$ERASE" ] && [ -z "$GOYA_TEST" ] && df "$ZIP" 2>/dev/null | tail -1 | grep -q mmcblk1; then
     die "this zip is on the card that would be erased: copy it to the tablet's internal storage first"
   fi
-  [ -n "$ERASE" ] || die "card has no Goya layout. To erase and prepare it, create an empty file GOYA_ERASE_ME at the root of the card, then flash again."
+  [ -n "$ERASE" ] || die "card has no Goya layout. To erase and prepare it, create an empty file GOYA_ERASE_ME at the root of the card, or run: sh install.sh zip erase"
   do_format
 fi
 [ -z "$GOYA_TEST" ] && mbr_ok || [ -n "$GOYA_TEST" ] || die "MBR check failed after format"
