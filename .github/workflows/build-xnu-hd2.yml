@@ -16,8 +16,13 @@ name: build-xnu-hd2
 on:
   workflow_dispatch:
     inputs:
-      only:
-        description: "skip the dependencies and go straight to the kernel (deps already cached)"
+      config:
+        description: "kernel configuration: debug (serial console) or release (for the tablet)"
+        type: choice
+        options: [debug, release]
+        default: debug
+      force_deps:
+        description: "rebuild the host tools even if they look built"
         type: boolean
         default: false
 
@@ -44,12 +49,14 @@ jobs:
           # `pipefail` because the tee below would otherwise hide the script's
           # exit code, and a build that failed would report success.
           set -o pipefail
-          bash tools/xnu/build-all.sh 2>&1 | tee /tmp/build-all.log
+          export FORCE_DEPS=${{ inputs.force_deps && '1' || '0' }}
+          bash tools/xnu/build-all.sh ${{ inputs.config }} 2>&1 | tee /tmp/build-all.log
 
       - name: What came out
         if: always()
         run: |
-          K="$HOME/ios-port/build/xnu/obj/DEBUG_ARM_PXA988/mach_kernel"
+          CFG=$(echo "${{ inputs.config }}" | tr 'a-z' 'A-Z')
+          K="$HOME/ios-port/build/xnu/obj/${CFG}_ARM_PXA988/mach_kernel"
           if [ -f "$K" ]; then
             ls -l "$K"
             file "$K" || true
@@ -67,12 +74,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xnu-pxa988-${{ github.run_number }}
+          name: xnu-pxa988-${{ inputs.config }}-${{ github.run_number }}
           # The log goes with it every time: a failed run's last lines are the
           # only way to see what stopped, and the runner is gone afterwards.
           path: |
             /tmp/build-all.log
-            ~/ios-port/build/xnu/obj/DEBUG_ARM_PXA988/mach_kernel
-            ~/ios-port/build/xnu/obj/DEBUG_ARM_PXA988/mach_kernel.*
+            ~/ios-port/build/xnu/obj/${{ inputs.config }}_ARM_PXA988/mach_kernel
           if-no-files-found: warn
           retention-days: 14

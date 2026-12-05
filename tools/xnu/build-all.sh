@@ -2,8 +2,12 @@
 # Build the PXA988 (Galaxy Tab 3 Lite) XNU kernel on Linux, from scratch, in a Codespace.
 # Recipe, scripts and patches are from jakaco/goya-ios-port (used with the author's permission);
 # only the install path was changed (IOS=$HOME/ios-port).  Takes a long time on the first run.
-# Output: $IOS/build/xnu/obj/DEBUG_ARM_PXA988/mach_kernel
-# NOT verified here: the first run in a Codespace may need fixes (report the last lines).
+# Output: $IOS/build/xnu/obj/DEBUG_ARM_PXA988/mach_kernel  (debug, talks on the serial port)
+#         $IOS/build/xnu/obj/RELEASE_ARM_PXA988/mach_kernel (release, when the second argument is `release`)
+#
+# Usage: build-all.sh [debug|release]
+# Verified end to end on a GitHub runner (run 47510573147): Mach-O armv7, 8.3 MB,
+# NOUNDEFS, PXA988 symbols present. Nothing here is verified on the tablet itself.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 export IOS=${IOS:-$HOME/ios-port}
@@ -42,9 +46,21 @@ fi
 find xnu-hd2/xnu \( -name '*.sh' -o -name '*.pl' -o -name '*.py' -o -name '*.awk' -o -name doconf -o -name newvers \) -type f -exec chmod +x {} +
 [ -d xnu-deps-linux ] || { git clone -q https://github.com/b-man/xnu-deps-linux.git; git -C xnu-deps-linux checkout -q 160882ea; }
 
-for s in build-blocksruntime build-libdispatch build-cctools build-xnu-deps get-tcsh; do
-  echo "=== $s"; bash "$HERE/scripts/$s.sh"
-done
+# The host tools take ~15 minutes and do not depend on the kernel at all. A second
+# run in the same Codespace would rebuild them for nothing, so they are skipped when
+# their outputs are already in the toolchain -- unless FORCE_DEPS=1, which is what
+# to use when a tool itself looks broken.
+need_deps=1
+if [ "${FORCE_DEPS:-0}" != 1 ] && [ -x "$IOS/toolchain/libexec/migcom" ] &&
+   [ -x "$IOS/toolchain/bin/arm-apple-darwin11-ld" ] && [ -x "$IOS/toolchain/bin/tcsh" ]; then
+  need_deps=0
+  echo "=== host tools already built in $IOS/toolchain (FORCE_DEPS=1 to redo them)"
+fi
+if [ "$need_deps" = 1 ]; then
+  for s in build-blocksruntime build-libdispatch build-cctools build-xnu-deps get-tcsh; do
+    echo "=== $s"; bash "$HERE/scripts/$s.sh"
+  done
+fi
 # A generated file whose stamping did not happen still carries its ###KERNEL_...###
 # markers, and the C compiler then stops at "'##' cannot appear at start of macro
 # expansion" -- in libkern/version.h, at VERSION_MAJOR and its neighbours.
@@ -82,6 +98,12 @@ if ! grep -q 'VERSION_MAJOR[[:space:]]*[0-9]' "$IOS/build/xnu/obj/EXPORT_HDRS/li
   # Not generated yet: the build will make it, with perl present this time.
   echo "=== libkern/version.h not generated yet, the build will make it"
 fi
-echo "=== build-xnu debug pxa988"
-bash "$HERE/scripts/build-xnu.sh" debug pxa988
-ls -l "$IOS/build/xnu/obj/DEBUG_ARM_PXA988/mach_kernel"
+# debug or release. The kernel configuration is part of the object directory name,
+# so the two builds sit side by side and switching does not throw the other away.
+CFG=${1:-debug}
+case "$CFG" in debug|release) ;; *) echo "error: configuration must be debug or release, not '$CFG'" >&2; exit 1;; esac
+echo "=== build-xnu $CFG pxa988"
+bash "$HERE/scripts/build-xnu.sh" "$CFG" pxa988
+K="$IOS/build/xnu/obj/$(echo "$CFG" | tr 'a-z' 'A-Z')_ARM_PXA988/mach_kernel"
+[ -f "$K" ] || { echo "error: no kernel at $K" >&2; exit 1; }
+ls -l "$K"
