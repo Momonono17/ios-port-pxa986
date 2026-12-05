@@ -90,10 +90,25 @@ racine iOS sur la carte SD ; `-v` garde le log de boot bavard.
 Flasher : `fastboot flash boot test/boot-xnu-pxa988.img`, ou TWRP → Install →
 Install Image → Boot. Revenir en arrière : reflasher le `boot` d'origine.
 
-**Ce que cette image ne contient pas** : ni chargeur, ni device tree. Le noyau
-est un Mach-O, pas un binaire Linux : le bootloader Android ne saura pas le
-démarrer tel quel. Le prochain morceau est donc le chargeur (`GoyaDarwinBoot`),
-pas une retouche de l'image.
+**Deux images, deux adresses.** Le champ d'adresse de l'en-tête n'est pas
+décoratif : le bootloader charge là où l'image le lui dit.
+
+| image | adresse | pour |
+|---|---|---|
+| `test/boot-xnu-pxa988.img` | `0x10008000` | S-Boot Samsung (`fastboot flash boot`) |
+| `test/boot-xnu-pxa988-uboot.img` | `0x30000800` | U-Boot (`fastboot boot`), adresse **mesurée sur la tablette** : un test de 1420 o déclaré à `0x30000800` a tourné (`notes/u-boot-verdict.md`) |
+
+**Le défaut de l'image U-Boot, dit franchement** : le noyau a été lié à
+`0x10008000` (`pe.ld`, `pe-pxa986/README.md`). Une image qui déclare
+`0x30000800` et contient un binaire lié 512 Mo plus bas ne peut pas fonctionner :
+U-Boot charge à l'adresse déclarée, et le code saute vers des adresses absolues
+restées à `0x1000…`. Il faut **relier** le noyau à `0x30000800` — soit un second
+link, soit `--defsym` dans le lien — puis refaire l'image. Ce n'est pas une
+retouche de l'en-tête.
+
+**Ce qu'aucune des deux ne contient** : ni chargeur, ni device tree. Le noyau est
+un Mach-O, pas un binaire Linux : le bootloader Android ne saura pas le démarrer
+tel quel. Le prochain morceau est le chargeur (`GoyaDarwinBoot`).
 
 ## Ce qui reste
 
