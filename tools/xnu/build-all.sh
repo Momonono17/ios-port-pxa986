@@ -41,6 +41,7 @@ if [ ! -d xnu-hd2 ]; then
   git -C xnu-hd2 checkout -q 8137aa25
   git -C xnu-hd2 apply --ignore-whitespace "$HERE/patches/xnu-hd2-linux-build.patch"
   git -C xnu-hd2 apply --ignore-whitespace "$HERE/patches/xnu-hd2-pxa988.patch"
+  git -C xnu-hd2 apply --ignore-whitespace "$HERE/patches/xnu-hd2-darwin15-syscalls.patch"
 fi
 # The mirror lost the executable bit on the build scripts (newvers.pl, makesyscalls.sh, ...).
 find xnu-hd2/xnu \( -name '*.sh' -o -name '*.pl' -o -name '*.py' -o -name '*.awk' -o -name doconf -o -name newvers \) -type f -exec chmod +x {} +

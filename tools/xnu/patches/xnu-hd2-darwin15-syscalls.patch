@@ -1,0 +1,426 @@
+diff --git a/xnu/bsd/conf/files b/xnu/bsd/conf/files
+index 118244c..954c4ac 100644
+--- a/xnu/bsd/conf/files
++++ b/xnu/bsd/conf/files
+@@ -513,6 +513,7 @@ bsd/kern/bsd_init.c			standard
+ ./init_sysent.c				standard
+ bsd/kern/kdebug.c			standard
+ bsd/kern/kern_acct.c			standard
++bsd/kern/kern_darwin15.c		standard
+ bsd/kern/kern_aio.c			standard
+ bsd/kern/kern_authorization.c	standard
+ bsd/kern/kern_clock.c			standard
+diff --git a/xnu/bsd/kern/kern_darwin15.c b/xnu/bsd/kern/kern_darwin15.c
+new file mode 100644
+index 0000000..22e1198
+--- /dev/null
++++ b/xnu/bsd/kern/kern_darwin15.c
+@@ -0,0 +1,309 @@
++/*
++ * Darwin 15 (iOS 9) BSD syscalls added to the Darwin 13 based xnu-hd2 kernel.
++ *
++ * First step, see notes/ios9-gap.md:
++ *  - the *at family works when the directory fd is AT_FDCWD or the path is
++ *    absolute (delegates to the existing call); a real directory fd returns ENOSYS;
++ *  - guarded_*_np behave like the plain calls (guards are not enforced);
++ *  - pselect ignores the signal mask;
++ *  - harmless tracing/QoS calls succeed doing nothing, the others return ENOSYS.
++ */
++#include <sys/param.h>
++#include <sys/systm.h>
++#include <sys/kernel.h>
++#include <sys/proc_internal.h>
++#include <sys/kauth.h>
++#include <sys/errno.h>
++#include <sys/time.h>
++#include <sys/mount.h>
++#include <sys/sysproto.h>
++
++#define D15_AT_FDCWD		(-2)
++#define D15_AT_REMOVEDIR	0x80
++
++/* 0 = delegate to the plain call, else errno to return */
++static int
++d15_at_ok(int fd, user_addr_t path)
++{
++	char c;
++	if (fd == D15_AT_FDCWD)
++		return 0;
++	if (path == USER_ADDR_NULL || copyin(path, &c, 1) != 0)
++		return EFAULT;
++	return (c == '/') ? 0 : ENOSYS;
++}
++
++#define AT_CHECK(fd, path) do { int e_ = d15_at_ok((fd), (path)); if (e_) return e_; } while (0)
++
++int
++openat(proc_t p, struct openat_args *uap, int32_t *retval)
++{
++	struct open_args a;
++	AT_CHECK(uap->fd, uap->path);
++	a.path = uap->path; a.flags = uap->flags; a.mode = uap->mode;
++	return open(p, &a, retval);
++}
++
++int
++openat_nocancel(proc_t p, struct openat_nocancel_args *uap, int32_t *retval)
++{
++	return openat(p, (struct openat_args *)uap, retval);
++}
++
++int
++faccessat(proc_t p, struct faccessat_args *uap, int32_t *retval)
++{
++	struct access_args a;
++	AT_CHECK(uap->fd, uap->path);
++	a.path = uap->path; a.flags = uap->amode;
++	return access(p, &a, retval);
++}
++
++int
++fchmodat(proc_t p, struct fchmodat_args *uap, int32_t *retval)
++{
++	struct chmod_args a;
++	AT_CHECK(uap->fd, uap->path);
++	a.path = uap->path; a.mode = uap->mode;
++	return chmod(p, &a, retval);
++}
++
++int
++fchownat(proc_t p, struct fchownat_args *uap, int32_t *retval)
++{
++	AT_CHECK(uap->fd, uap->path);
++	if (uap->flag & 0x20) {		/* AT_SYMLINK_NOFOLLOW */
++		struct lchown_args a;
++		a.path = uap->path; a.owner = uap->uid; a.group = uap->gid;
++		return lchown(p, &a, retval);
++	} else {
++		struct chown_args a;
++		a.path = uap->path; a.uid = uap->uid; a.gid = uap->gid;
++		return chown(p, &a, retval);
++	}
++}
++
++int
++fstatat(proc_t p, struct fstatat_args *uap, int32_t *retval)
++{
++	struct stat_args a;
++	AT_CHECK(uap->fd, uap->path);
++	a.path = uap->path; a.ub = uap->ub;
++	return stat(p, &a, retval);
++}
++
++int
++fstatat64(proc_t p, struct fstatat64_args *uap, int32_t *retval)
++{
++	struct stat64_args a;
++	AT_CHECK(uap->fd, uap->path);
++	a.path = uap->path; a.ub = uap->ub;
++	return stat64(p, &a, retval);
++}
++
++int
++linkat(proc_t p, struct linkat_args *uap, int32_t *retval)
++{
++	struct link_args a;
++	AT_CHECK(uap->fd1, uap->path);
++	AT_CHECK(uap->fd2, uap->link);
++	a.path = uap->path; a.link = uap->link;
++	return link(p, &a, retval);
++}
++
++int
++unlinkat(proc_t p, struct unlinkat_args *uap, int32_t *retval)
++{
++	AT_CHECK(uap->fd, uap->path);
++	if (uap->flag & D15_AT_REMOVEDIR) {
++		struct rmdir_args a;
++		a.path = CAST_DOWN(char *, uap->path);
++		return rmdir(p, &a, retval);
++	} else {
++		struct unlink_args a;
++		a.path = uap->path;
++		return unlink(p, &a, retval);
++	}
++}
++
++int
++readlinkat(proc_t p, struct readlinkat_args *uap, int32_t *retval)
++{
++	struct readlink_args a;
++	AT_CHECK(uap->fd, uap->path);
++	a.path = CAST_DOWN(char *, uap->path);
++	a.buf = CAST_DOWN(char *, uap->buf);
++	a.count = (int)uap->bufsize;
++	return readlink(p, &a, retval);
++}
++
++int
++symlinkat(proc_t p, struct symlinkat_args *uap, int32_t *retval)
++{
++	struct symlink_args a;
++	AT_CHECK(uap->fd, uap->path2);
++	a.path = CAST_DOWN(char *, uap->path1);
++	a.link = CAST_DOWN(char *, uap->path2);
++	return symlink(p, &a, retval);
++}
++
++int
++mkdirat(proc_t p, struct mkdirat_args *uap, int32_t *retval)
++{
++	struct mkdir_args a;
++	AT_CHECK(uap->fd, uap->path);
++	a.path = uap->path; a.mode = uap->mode;
++	return mkdir(p, &a, retval);
++}
++
++int
++renameat(proc_t p, struct renameat_args *uap, int32_t *retval)
++{
++	struct rename_args a;
++	AT_CHECK(uap->fromfd, uap->from);
++	AT_CHECK(uap->tofd, uap->to);
++	a.from = CAST_DOWN(char *, uap->from);
++	a.to = CAST_DOWN(char *, uap->to);
++	return rename(p, &a, retval);
++}
++
++int
++getattrlistat(proc_t p, struct getattrlistat_args *uap, int32_t *retval)
++{
++	struct getattrlist_args a;
++	AT_CHECK(uap->fd, uap->path);
++	a.path = CAST_DOWN(const char *, uap->path);
++	a.alist = CAST_DOWN(struct attrlist *, uap->alist);
++	a.attributeBuffer = CAST_DOWN(void *, uap->attributeBuffer);
++	a.bufferSize = uap->bufferSize;
++	a.options = uap->options;
++	return getattrlist(p, &a, retval);
++}
++
++/* ---- guarded fds: same as the plain call, guard not enforced ---- */
++
++int
++guarded_open_np(proc_t p, struct guarded_open_np_args *uap, int32_t *retval)
++{
++	struct open_args a;
++	a.path = uap->path; a.flags = uap->flags; a.mode = uap->mode;
++	return open(p, &a, retval);
++}
++
++int
++guarded_open_dprotected_np(proc_t p, struct guarded_open_dprotected_np_args *uap, int32_t *retval)
++{
++	struct open_args a;
++	a.path = uap->path; a.flags = uap->flags; a.mode = uap->mode;
++	return open(p, &a, retval);
++}
++
++int
++guarded_close_np(proc_t p, struct guarded_close_np_args *uap, int32_t *retval)
++{
++	struct close_nocancel_args a;
++	a.fd = uap->fd;
++	return close_nocancel(p, &a, retval);
++}
++
++int
++guarded_kqueue_np(proc_t p, __unused struct guarded_kqueue_np_args *uap, int32_t *retval)
++{
++	struct kqueue_args a;
++	return kqueue(p, &a, retval);
++}
++
++int
++change_fdguard_np(__unused proc_t p, __unused struct change_fdguard_np_args *uap, __unused int32_t *retval)
++{
++	return 0;
++}
++
++user_ssize_t
++guarded_write_np(proc_t p, struct guarded_write_np_args *uap, user_ssize_t *retval)
++{
++	struct write_nocancel_args a;
++	a.fd = uap->fd; a.cbuf = uap->cbuf; a.nbyte = uap->nbyte;
++	return write_nocancel(p, &a, retval);
++}
++
++user_ssize_t
++guarded_pwrite_np(proc_t p, struct guarded_pwrite_np_args *uap, user_ssize_t *retval)
++{
++	struct pwrite_nocancel_args a;
++	a.fd = uap->fd; a.buf = uap->buf; a.nbyte = uap->nbyte; a.offset = uap->offset;
++	return pwrite_nocancel(p, &a, retval);
++}
++
++user_ssize_t
++guarded_writev_np(proc_t p, struct guarded_writev_np_args *uap, user_ssize_t *retval)
++{
++	struct writev_nocancel_args a;
++	a.fd = uap->fd; a.iovp = CAST_DOWN(struct iovec *, uap->iovp); a.iovcnt = uap->iovcnt;
++	return writev_nocancel(p, &a, retval);
++}
++
++/* ---- pselect: select() with a timespec; signal mask ignored ---- */
++
++int
++pselect(struct proc *p, struct pselect_args *uap, int32_t *retval)
++{
++	struct select_nocancel_args a;
++	struct timespec ts, tsave;
++	struct timeval tv;
++	int error;
++
++	a.nd = uap->nd;
++	a.in = CAST_DOWN(u_int32_t *, uap->in);
++	a.ou = CAST_DOWN(u_int32_t *, uap->ou);
++	a.ex = CAST_DOWN(u_int32_t *, uap->ex);
++	a.tv = USER_ADDR_NULL;
++	if (uap->ts == USER_ADDR_NULL)
++		return select_nocancel(p, &a, retval);
++
++	/* convert the user's timespec to a timeval in place, restore after */
++	if ((error = copyin(uap->ts, &ts, sizeof(ts))) != 0)
++		return error;
++	tsave = ts;
++	tv.tv_sec = ts.tv_sec;
++	tv.tv_usec = ts.tv_nsec / 1000;
++	if ((error = copyout(&tv, uap->ts, sizeof(tv))) != 0)
++		return error;
++	a.tv = uap->ts;
++	error = select_nocancel(p, &a, retval);
++	(void)copyout(&tsave, uap->ts, sizeof(tsave));
++	return error;
++}
++
++int
++pselect_nocancel(struct proc *p, struct pselect_nocancel_args *uap, int32_t *retval)
++{
++	return pselect(p, (struct pselect_args *)uap, retval);
++}
++
++/* ---- accepted and ignored ---- */
++
++int kdebug_trace64(__unused proc_t p, __unused struct kdebug_trace64_args *u, __unused int32_t *r) { return 0; }
++int kdebug_trace_string(__unused proc_t p, __unused struct kdebug_trace_string_args *u, __unused int32_t *r) { return 0; }
++int thread_selfusage(__unused proc_t p, __unused struct thread_selfusage_args *u, int32_t *r) { *r = 0; return 0; }
++int vfs_purge(__unused proc_t p, __unused struct vfs_purge_args *u, __unused int32_t *r) { return 0; }
++int system_override(__unused proc_t p, __unused struct system_override_args *u, __unused int32_t *r) { return 0; }
++int proc_trace_log(__unused proc_t p, __unused struct proc_trace_log_args *u, __unused int32_t *r) { return 0; }
++
++/* ---- not implemented yet (ENOSYS) ---- */
++
++#define D15_ENOSYS(name) \
++	int name(__unused proc_t p, __unused struct name##_args *u, __unused int32_t *r) { return ENOSYS; }
++
++D15_ENOSYS(kevent_qos)
++D15_ENOSYS(usrctl)
++D15_ENOSYS(proc_rlimit_control)
++D15_ENOSYS(telemetry)
++D15_ENOSYS(sfi_ctl)
++D15_ENOSYS(sfi_pidctl)
++D15_ENOSYS(getattrlistbulk)
++D15_ENOSYS(bsdthread_ctl)
++D15_ENOSYS(openbyid_np)
++D15_ENOSYS(stack_snapshot_with_config)
++D15_ENOSYS(grab_pgo_data)
++D15_ENOSYS(work_interval_ctl)
+diff --git a/xnu/bsd/kern/syscalls.master b/xnu/bsd/kern/syscalls.master
+index 7337ec5..b18ede1 100644
+--- a/xnu/bsd/kern/syscalls.master
++++ b/xnu/bsd/kern/syscalls.master
+@@ -263,8 +263,8 @@
+ 175	AUE_NULL	ALL	{ int nosys(void); }   { old gc_control }
+ 176	AUE_NULL	ALL	{ int nosys(void); }   { old add_profil }
+ 177	AUE_NULL	ALL	{ int nosys(void); } 
+-178	AUE_NULL	ALL	{ int nosys(void); } 
+-179	AUE_NULL	ALL	{ int nosys(void); } 
++178	AUE_NULL	ALL	{ int kdebug_trace_string(uint32_t debugid, uint64_t str_id, user_addr_t str) NO_SYSCALL_STUB; }
++179	AUE_NULL	ALL	{ int kdebug_trace64(uint32_t code, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4) NO_SYSCALL_STUB; }
+ 180	AUE_KDEBUGTRACE	ALL 	{ int kdebug_trace(int code, int arg1, int arg2, int arg3, int arg4, int arg5) NO_SYSCALL_STUB; } 
+ 181	AUE_SETGID	ALL	{ int setgid(gid_t gid); } 
+ 182	AUE_SETEGID	ALL	{ int setegid(gid_t egid); } 
+@@ -575,7 +575,7 @@
+ #endif
+ 372	AUE_NULL	ALL	{ uint64_t thread_selfid (void) NO_SYSCALL_STUB; } 
+ 373	AUE_LEDGER	ALL	{ int ledger(int cmd, caddr_t arg1, caddr_t arg2, caddr_t arg3); } 
+-374	AUE_NULL	ALL	{ int nosys(void); } 
++374	AUE_NULL	ALL	{ int kevent_qos(int fd, user_addr_t changelist, int nchanges, user_addr_t eventlist, int nevents, user_addr_t data_out, user_addr_t data_available, unsigned int flags) NO_SYSCALL_STUB; }
+ 375	AUE_NULL	ALL	{ int nosys(void); } 
+ 376	AUE_NULL	ALL	{ int nosys(void); } 
+ 377	AUE_NULL	ALL	{ int nosys(void); } 
+@@ -595,8 +595,8 @@
+ 391	AUE_MAC_GET_LCID	ALL	{ int __mac_get_lcid(pid_t lcid, struct mac *mac_p); }
+ 392	AUE_MAC_GET_LCTX	ALL	{ int __mac_get_lctx(struct mac *mac_p); }
+ 393	AUE_MAC_SET_LCTX	ALL	{ int __mac_set_lctx(struct mac *mac_p); }
+-394	AUE_SETLCID	ALL	{ int setlcid(pid_t pid, pid_t lcid) NO_SYSCALL_STUB; }
+-395	AUE_GETLCID	ALL	{ int getlcid(pid_t pid) NO_SYSCALL_STUB; }
++394	AUE_NULL	ALL	{ int pselect(int nd, user_addr_t in, user_addr_t ou, user_addr_t ex, user_addr_t ts, user_addr_t mask) NO_SYSCALL_STUB; }
++395	AUE_NULL	ALL	{ int pselect_nocancel(int nd, user_addr_t in, user_addr_t ou, user_addr_t ex, user_addr_t ts, user_addr_t mask) NO_SYSCALL_STUB; }
+ 396	AUE_NULL	ALL	{ user_ssize_t read_nocancel(int fd, user_addr_t cbuf, user_size_t nbyte) NO_SYSCALL_STUB; } 
+ 397	AUE_NULL	ALL	{ user_ssize_t write_nocancel(int fd, user_addr_t cbuf, user_size_t nbyte) NO_SYSCALL_STUB; } 
+ 398	AUE_OPEN_RWTC	ALL	{ int open_nocancel(user_addr_t path, int flags, int mode) NO_SYSCALL_STUB; } 
+@@ -670,3 +670,63 @@
+ 437	AUE_NULL	ALL	{ int nosys(void); } { old shared_region_slide_np }
+ 438	AUE_NULL	ALL	{ int shared_region_map_and_slide_np(int fd, uint32_t count, const struct shared_file_mapping_np *mappings, uint32_t slide, uint64_t* slide_start, uint32_t slide_size) NO_SYSCALL_STUB; }
+ 439	AUE_NULL	ALL	{ int kas_info(int selector, void *value, size_t *size); }
++440	AUE_NULL	ALL	{ int nosys(void); }
++441	AUE_NULL	ALL	{ int guarded_open_np(user_addr_t path, user_addr_t guard, u_int guardflags, int flags, int mode) NO_SYSCALL_STUB; }
++442	AUE_NULL	ALL	{ int guarded_close_np(int fd, user_addr_t guard) NO_SYSCALL_STUB; }
++443	AUE_NULL	ALL	{ int guarded_kqueue_np(user_addr_t guard, u_int guardflags) NO_SYSCALL_STUB; }
++444	AUE_NULL	ALL	{ int change_fdguard_np(int fd, user_addr_t guard, u_int guardflags, user_addr_t nguard, u_int nguardflags, user_addr_t fdflagsp) NO_SYSCALL_STUB; }
++445	AUE_NULL	ALL	{ int usrctl(uint32_t flags) NO_SYSCALL_STUB; }
++446	AUE_NULL	ALL	{ int proc_rlimit_control(pid_t pid, int flavor, user_addr_t arg) NO_SYSCALL_STUB; }
++447	AUE_SETLCID	ALL	{ int setlcid(pid_t pid, pid_t lcid) NO_SYSCALL_STUB; } 
++448	AUE_GETLCID	ALL	{ int getlcid(pid_t pid) NO_SYSCALL_STUB; } 
++449	AUE_NULL	ALL	{ int nosys(void); }
++450	AUE_NULL	ALL	{ int nosys(void); }
++451	AUE_NULL	ALL	{ int telemetry(uint64_t cmd, uint64_t deadline, uint64_t interval, uint64_t leeway, uint64_t arg4, uint64_t arg5) NO_SYSCALL_STUB; }
++452	AUE_NULL	ALL	{ int nosys(void); }
++453	AUE_NULL	ALL	{ int nosys(void); }
++454	AUE_NULL	ALL	{ int system_override(uint64_t timeout, uint64_t flags) NO_SYSCALL_STUB; }
++455	AUE_NULL	ALL	{ int vfs_purge(void) NO_SYSCALL_STUB; }
++456	AUE_NULL	ALL	{ int sfi_ctl(uint32_t operation, uint32_t sfi_class, uint64_t time, user_addr_t out_time) NO_SYSCALL_STUB; }
++457	AUE_NULL	ALL	{ int sfi_pidctl(uint32_t operation, pid_t pid, uint32_t sfi_flags, user_addr_t out_sfi_flags) NO_SYSCALL_STUB; }
++458	AUE_NULL	ALL	{ int nosys(void); }
++459	AUE_NULL	ALL	{ int nosys(void); }
++460	AUE_NULL	ALL	{ int nosys(void); }
++461	AUE_NULL	ALL	{ int getattrlistbulk(int dirfd, user_addr_t alist, user_addr_t attributeBuffer, size_t bufferSize, uint64_t options) NO_SYSCALL_STUB; }
++462	AUE_NULL	ALL	{ int nosys(void); }
++463	AUE_NULL	ALL	{ int openat(int fd, user_addr_t path, int flags, int mode) NO_SYSCALL_STUB; }
++464	AUE_NULL	ALL	{ int openat_nocancel(int fd, user_addr_t path, int flags, int mode) NO_SYSCALL_STUB; }
++465	AUE_NULL	ALL	{ int renameat(int fromfd, user_addr_t from, int tofd, user_addr_t to) NO_SYSCALL_STUB; }
++466	AUE_NULL	ALL	{ int faccessat(int fd, user_addr_t path, int amode, int flag) NO_SYSCALL_STUB; }
++467	AUE_NULL	ALL	{ int fchmodat(int fd, user_addr_t path, int mode, int flag) NO_SYSCALL_STUB; }
++468	AUE_NULL	ALL	{ int fchownat(int fd, user_addr_t path, uid_t uid, gid_t gid, int flag) NO_SYSCALL_STUB; }
++469	AUE_NULL	ALL	{ int fstatat(int fd, user_addr_t path, user_addr_t ub, int flag) NO_SYSCALL_STUB; }
++470	AUE_NULL	ALL	{ int fstatat64(int fd, user_addr_t path, user_addr_t ub, int flag) NO_SYSCALL_STUB; }
++471	AUE_NULL	ALL	{ int linkat(int fd1, user_addr_t path, int fd2, user_addr_t link, int flag) NO_SYSCALL_STUB; }
++472	AUE_NULL	ALL	{ int unlinkat(int fd, user_addr_t path, int flag) NO_SYSCALL_STUB; }
++473	AUE_NULL	ALL	{ int readlinkat(int fd, user_addr_t path, user_addr_t buf, size_t bufsize) NO_SYSCALL_STUB; }
++474	AUE_NULL	ALL	{ int symlinkat(user_addr_t path1, int fd, user_addr_t path2) NO_SYSCALL_STUB; }
++475	AUE_NULL	ALL	{ int mkdirat(int fd, user_addr_t path, int mode) NO_SYSCALL_STUB; }
++476	AUE_NULL	ALL	{ int getattrlistat(int fd, user_addr_t path, user_addr_t alist, user_addr_t attributeBuffer, size_t bufferSize, u_long options) NO_SYSCALL_STUB; }
++477	AUE_NULL	ALL	{ int proc_trace_log(pid_t pid, uint64_t uniqueid) NO_SYSCALL_STUB; }
++478	AUE_NULL	ALL	{ int bsdthread_ctl(user_addr_t cmd, user_addr_t arg1, user_addr_t arg2, user_addr_t arg3) NO_SYSCALL_STUB; }
++479	AUE_NULL	ALL	{ int openbyid_np(user_addr_t fsid, user_addr_t objid, int oflags) NO_SYSCALL_STUB; }
++480	AUE_NULL	ALL	{ int nosys(void); }
++481	AUE_NULL	ALL	{ int nosys(void); }
++482	AUE_NULL	ALL	{ int thread_selfusage(void) NO_SYSCALL_STUB; }
++483	AUE_NULL	ALL	{ int nosys(void); }
++484	AUE_NULL	ALL	{ int guarded_open_dprotected_np(user_addr_t path, user_addr_t guard, u_int guardflags, int flags, int dpclass, int dpflags, int mode) NO_SYSCALL_STUB; }
++485	AUE_NULL	ALL	{ user_ssize_t guarded_write_np(int fd, user_addr_t guard, user_addr_t cbuf, user_size_t nbyte) NO_SYSCALL_STUB; }
++486	AUE_NULL	ALL	{ user_ssize_t guarded_pwrite_np(int fd, user_addr_t guard, user_addr_t buf, user_size_t nbyte, off_t offset) NO_SYSCALL_STUB; }
++487	AUE_NULL	ALL	{ user_ssize_t guarded_writev_np(int fd, user_addr_t guard, user_addr_t iovp, int iovcnt) NO_SYSCALL_STUB; }
++488	AUE_NULL	ALL	{ int nosys(void); }
++489	AUE_NULL	ALL	{ int nosys(void); }
++490	AUE_NULL	ALL	{ int nosys(void); }
++491	AUE_NULL	ALL	{ int stack_snapshot_with_config(int stackshot_config_version, user_addr_t stackshot_config, size_t stackshot_config_size) NO_SYSCALL_STUB; }
++492	AUE_NULL	ALL	{ int nosys(void); }
++493	AUE_NULL	ALL	{ int grab_pgo_data(user_addr_t uuid, int flags, user_addr_t buffer, user_ssize_t size) NO_SYSCALL_STUB; }
++494	AUE_NULL	ALL	{ int nosys(void); }
++495	AUE_NULL	ALL	{ int nosys(void); }
++496	AUE_NULL	ALL	{ int nosys(void); }
++497	AUE_NULL	ALL	{ int nosys(void); }
++498	AUE_NULL	ALL	{ int nosys(void); }
++499	AUE_NULL	ALL	{ int work_interval_ctl(uint32_t operation, uint64_t work_interval_id, user_addr_t arg, size_t len) NO_SYSCALL_STUB; }

@@ -18,3 +18,15 @@ AMFI hooks, sandbox, kevent_qos/workqueue behaviour, `proc_info` flavours.
 
 Order of work: stub the missing syscalls to ENOSYS and run iOS 9's launchd until it needs one; add
 the `*at` family first (simple wrappers over the existing calls); then vouchers.
+
+## Step 2 (patch `tools/xnu/patches/xnu-hd2-darwin15-syscalls.patch`)
+
+`syscalls.master` extended to 500 slots with the Darwin 15 numbering; `bsd/kern/kern_darwin15.c` adds:
+- `*at` family (open/faccessat/fchmodat/fchownat/fstatat(64)/linkat/unlinkat/readlinkat/symlinkat/mkdirat/
+  renameat/getattrlistat): works for `AT_FDCWD` or an absolute path; a real directory fd gives ENOSYS (TODO: nameiat).
+- `guarded_*_np`: plain calls, guards not enforced. `pselect`: via select, sigmask ignored.
+- `kdebug_trace64/_string`, `thread_selfusage`, `vfs_purge`, `system_override`, `proc_trace_log`: succeed, do nothing.
+- ENOSYS for now: `kevent_qos`, `bsdthread_ctl`, `usrctl`, `telemetry`, `sfi_*`, `getattrlistbulk`, `openbyid_np`,
+  `work_interval_ctl`, `proc_rlimit_control`, stackshot/pgo.
+- 394/395 were `setlcid/getlcid` in Darwin 13 (Darwin 15 reuses them for pselect): moved to 447/448.
+Not compiled yet on CI when written: first build may need small fixes.
