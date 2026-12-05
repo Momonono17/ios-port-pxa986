@@ -116,6 +116,29 @@ for v in HOST_FLEX HOST_BISON HOST_GM4; do
   [ -n "$val" ] || say "note: $v was not found; the build will stop where it needs it"
 done
 
+# ------------------------------------------------- host compiler and codesign
+# Fourth attempt: flex, bison and m4 are found now, the SETUP config parser gets as
+# far as linking, and it stops on two more macOS assumptions:
+#
+#   make[5]: isysroot: No such file or directory
+#   CODESIGN config
+#   env: '/usr/bin/codesign': No such file or directory
+#
+# HOST_CC is another `$(XCRUN) -find clang` -- empty, so the recipe ran
+# `isysroot / ... -o config *.o` with `isysroot` taken as the program. And
+# HOST_CODESIGN is a literal /usr/bin/codesign, which only exists on macOS.
+#
+# codesign on a host tool is not signing anything that matters: it is macOS
+# hardening its own binaries. The probe points it at `true`, which succeeds and does
+# nothing, and says so in the log -- a stub is honest here, whereas a real codesign
+# is impossible.
+#
+# The -isysroot and -mmacosx-version-min flags in that CFLAGS are macOS flags and
+# still have to go; that is the next wall and is left to be measured rather than
+# guessed at.
+HOST_CC=$(find_tool clang gcc) || HOST_CC=
+say "host cc: ${HOST_CC:-none}"
+
 # ---------------------------------------------------------------- the attempt
 # One target, one machine: debug, arm, and the closest machine configuration the
 # Apple tree offers for a non-Apple SoC. The run is expected to stop; the point is
@@ -127,6 +150,9 @@ make TARGET_CONFIGS="debug arm DEFAULT" \
      MEMORY_SIZE="$MEM_BYTES" \
      SYSCTL_HW_PHYSICALCPU="$CPUS" SYSCTL_HW_LOGICALCPU="$CPUS" \
      HOST_FLEX="$HOST_FLEX" HOST_BISON="$HOST_BISON" HOST_GM4="$HOST_GM4" \
+     HOST_CC="$HOST_CC" HOST_CODESIGN=true \
+     HOST_SDKROOT=/ HOST_OS_VERSION=0 \
+     HOST_CODESIGN_ALLOCATE=true \
      SDKROOT=/ \
      OBJROOT="$IOS/build/obj" SYMROOT="$IOS/build/sym" DSTROOT="$IOS/build/dst" \
      MAKEJOBS=-j4 2>&1 | tee -a "$LOG" | tail -40
