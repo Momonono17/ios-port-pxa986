@@ -21,8 +21,8 @@ NM      := $(CROSS)nm
 LOAD_ADDR ?= 0x30000800
 
 ASFLAGS := -mcpu=cortex-a9 -mfloat-abi=soft
-LDFLAGS := -T gdboot.ld -nostdlib -static -Wl,--defsym,LOAD_ADDR=$(LOAD_ADDR) \
-           -Wl,--build-id=none
+LDFLAGS := -T gdboot.ld -nostdlib -static --defsym=LOAD_ADDR=$(LOAD_ADDR) \
+           --build-id=none
 
 all: gdboot.bin
 	@$(NM) gdboot.elf | grep -q ' _start' || \

@@ -77,7 +77,7 @@ def assemble(assembler, load_addr, outdir):
     # arm-none-eabi-ld, and a cross gcc knows its own tools.
     ld, objcopy, nm = sibling_tools(assembler)
     run([ld, "-T", os.path.join(SRC, "gdboot.ld"), "-nostdlib", "-static",
-         "-Wl,--build-id=none", "-Wl,--defsym,LOAD_ADDR=%s" % load_addr,
+         "--build-id=none", "--defsym=LOAD_ADDR=%s" % load_addr,
          "-o", elf, obj])
     run([objcopy, "-O", "binary", elf, raw])
 
