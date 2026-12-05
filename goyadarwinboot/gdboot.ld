@@ -40,10 +40,13 @@ SECTIONS
         __bss_end = .;
     }
 
-    /* The appended kernel goes right after the last byte of the file. Kept as a
-     * symbol so the builder knows where the payload starts without recomputing
-     * the layout -- and because of NOLOAD above, this is the file's end. */
-    __gdboot_end = .;
+    /* The appended kernel goes right after the last byte of the file, so the
+     * offset is taken from a segment, not from a symbol placed after .bss:
+     * NOLOAD stops .bss from being written, but the location counter still
+     * moves past it, so `.` after the section is 5040 in a 930-byte blob. The
+     * end of the last loaded section is the end of the file. */
+    __gdboot_end = ADDR(.data) + SIZEOF(.data);
+    ASSERT(__gdboot_end > ADDR(.text), "__gdboot_end is before the code")
 
     /DISCARD/ : { *(.comment) *(.note*) *(.ARM.attributes) }
 }
