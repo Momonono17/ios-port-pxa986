@@ -1,0 +1,60 @@
+# XNU for the PXA988, built on macOS from the Apple tree.
+#
+# The Linux probe stopped at 'libc.h' file not found: the host tools and the
+# Mach-O linker come from the macOS SDK. This workflow runs the same build where
+# that SDK exists.
+#
+# It is honest about what it can produce: the Apple tree has no PXA988 machine
+# configuration, so unless the board files are in the repository the build falls
+# back to DEFAULT and its value is the answer to one question -- can this host
+# build ARM at all. The log says which of the two happened.
+
+name: build-apple-macos
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "apple-oss-distributions/xnu tag"
+        default: "xnu-8019.41.5"
+        required: true
+
+jobs:
+  build:
+    name: Build ${{ inputs.tag }} for armv7 on macOS
+    runs-on: macos-14
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Host
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version || true
+          xcrun --show-sdk-path || true
+
+      - name: Build
+        run: |
+          set -o pipefail
+          TAG="${{ inputs.tag }}" bash tools/xnu/build-apple-macos.sh 2>&1 | tee /tmp/macos-build.log
+
+      - name: What came out
+        if: always()
+        run: |
+          echo "--- kernels found"
+          find ~/ios-port/build -name 'mach_kernel' -exec ls -l {} \; -exec file {} \; 2>/dev/null || true
+          echo "--- first errors"
+          grep -E 'error:|fatal error' /tmp/macos-build.log | head -10 || true
+
+      - name: Keep the log and any kernel
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-macos-${{ github.run_number }}
+          path: |
+            /tmp/macos-build.log
+            ~/ios-port/apple-macos-build.log
+            ~/ios-port/build/obj/**/mach_kernel
+          if-no-files-found: warn
+          retention-days: 14
