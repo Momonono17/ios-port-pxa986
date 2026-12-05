@@ -11,8 +11,8 @@ mkdir -p "$IOS/src" "$IOS/build" "$IOS/toolchain"
 
 sudo apt-get update -qq
 sudo apt-get install -y -qq clang-18 llvm-18 lld-18 libclang-18-dev git make cmake autoconf automake libtool \
-  bison flex byacc python3 uuid-dev libssl-dev libxml2-dev zlib1g-dev libbsd-dev libblocksruntime-dev \
-  libkqueue-dev libpthread-workqueue-dev ninja-build >/dev/null
+  bison flex byacc python3 perl uuid-dev libssl-dev libxml2-dev zlib1g-dev libbsd-dev \
+  libblocksruntime-dev libkqueue-dev libpthread-workqueue-dev ninja-build >/dev/null
 sudo ln -sf /usr/bin/clang-18 /usr/local/bin/clang; sudo ln -sf /usr/bin/clang++-18 /usr/local/bin/clang++ || true
 
 cd "$IOS/src"
@@ -29,7 +29,31 @@ find xnu-hd2/xnu \( -name '*.sh' -o -name '*.pl' -o -name '*.py' -o -name '*.awk
 for s in build-blocksruntime build-libdispatch build-cctools build-xnu-deps get-tcsh; do
   echo "=== $s"; bash "$HERE/scripts/$s.sh"
 done
-# Files generated while the scripts still lacked +x contain unreplaced ###KERNEL_...### markers: drop them.
+# A generated file whose stamping did not happen still carries its ###KERNEL_...###
+# markers, and the C compiler then stops at "'##' cannot appear at start of macro
+# expansion" -- in libkern/version.h, at VERSION_MAJOR and its neighbours.
+#
+# The cause is a missing perl, not a bad template: newvers.pl stamps the template,
+# and it has to run *before* the compile reads the header. Deleting the generated
+# file is the right response only once perl is there to regenerate it, so check
+# that first and say so plainly, rather than deleting and rebuilding the same
+# broken header in a loop.
+if ! command -v perl >/dev/null 2>&1; then
+  echo "error: perl is missing, and newvers.pl needs it to stamp libkern/version.h." >&2
+  echo "       install it (sudo apt-get install -y perl) and run this script again." >&2
+  exit 1
+fi
+
+# Stamp whatever is already generated, then let make regenerate the rest.
+if [ -d "$IOS/build/xnu/obj" ]; then
+  while IFS= read -r f; do
+    echo "stamping $f"
+    perl "$IOS/src/xnu-hd2/xnu/config/newvers.pl" "$f" >/dev/null
+  done < <(grep -rl '###KERNEL_' "$IOS/build/xnu" 2>/dev/null)
+fi
+
+# Anything still carrying a marker was generated in a way newvers.pl cannot stamp;
+# drop it so make rebuilds it with perl present.
 grep -rl '###KERNEL_' "$IOS/build/xnu" 2>/dev/null | xargs -r rm -f
 echo "=== build-xnu debug pxa988"
 bash "$HERE/scripts/build-xnu.sh" debug pxa988
