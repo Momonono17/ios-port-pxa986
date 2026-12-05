@@ -7,6 +7,12 @@ mkdir -p $D && cd $D
 # `apt-get download` fetches the .deb without needing root; plain `apt-get` would
 # ask for a password that CI does not have, and the script died there.
 apt-get download tcsh || { echo "error: apt-get download tcsh failed (no such package here?)" >&2; exit 1; }
+rm -rf $D/tcsh-root
 dpkg-deb -x tcsh_*.deb $D/tcsh-root
-install -m 755 $D/tcsh-root/bin/tcsh $T/bin/tcsh
+# Ubuntu installs tcsh at /usr/bin/tcsh and leaves /bin/tcsh to the "usrmerge"
+# symlink, which is not inside the package: unpacking it alone gives no bin/tcsh.
+# Take it from wherever it landed instead of assuming one path.
+BIN=$(find $D/tcsh-root -name tcsh -type f | head -1)
+[ -n "$BIN" ] || { echo "error: no tcsh binary inside the downloaded package" >&2; find $D/tcsh-root -type f | head >&2; exit 1; }
+install -m 755 "$BIN" $T/bin/tcsh
 $T/bin/tcsh -c 'echo tcsh ok: $version' | cut -c1-60
