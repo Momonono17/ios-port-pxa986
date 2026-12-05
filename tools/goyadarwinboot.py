@@ -186,6 +186,13 @@ def build(kernel_path, out_path, load_addr, assembler=None, keep=None):
     at = syms["gdboot_payload_offset"] - syms["_start"]
     if at + 4 > len(blob):
         raise SystemExit("error: the offset word is outside the blob")
+    # And prove the offset lands where the loader expects it: 8 bytes after the
+    # identity string, which starts 4 bytes in. If the layout ever moves, this
+    # fails here rather than producing an image that stops on the tablet.
+    expect = blob.find(b"GDBOOT") + 8
+    if at != expect:
+        raise SystemExit("error: the offset word is at 0x%x, but the loader reads it "
+                         "at 0x%x (8 bytes after the GDBOOT identity)" % (at, expect))
     blob = blob[:at] + struct.pack("<I", payload_off) + blob[at + 4:]
     written = struct.unpack("<I", blob[at:at + 4])[0]
     if written != payload_off:

@@ -82,9 +82,14 @@
      * classic bic trick instead of loaded from a literal pool -- the pool would
      * need a pc-relative load in the middle of a loop over the framebuffer. */
 
-    /* .text.entry first, by name: the link script puts this section at offset
-     * 0, so the branch and the identity string are what a bootloader jumping to
-     * the load address executes and what a hex dump shows. */
+    /* Offset 0 of the blob: the branch, the identity string, the payload offset
+     * and the entry offset, all in one section the link script puts first.
+     *
+     * The whole head of the file is in this section -- not only the branch --
+     * because the linker garbage-collects sections it thinks nothing refers to,
+     * and the only reference to _start is the ELF entry point, which is not a
+     * relocation. Keeping the data words here too means a wrong --gc-sections
+     * cannot leave them behind in a section that moved. */
     .section .text.entry, "ax", %progbits
     .align 5
 _start:
@@ -92,14 +97,16 @@ _start:
     .ascii  "GDBOOT\0\0"
 
     .align 4
-/* The Mach-O kernel is appended here. The builder patches this word with the
- * real offset, which is why it is a symbol and not a number in the code. */
+/* The Mach-O kernel is appended here. tools/goyadarwinboot.py patches this word
+ * with the blob's length, and reads it back to prove the patch landed. */
 gdboot_payload_offset:
-    .word   0                  /* patched by tools/goyadarwinboot.py */
+    .word   0
 
 gdboot_entry_offset:
     .word   gdboot_entry - _start
 
+    /* End of the head. .text follows, and the link script keeps this section
+     * first and unsplit. */
     .text
 
 /* Where the kernel header was found, and what it said. Left in memory so a
