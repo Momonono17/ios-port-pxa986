@@ -1,0 +1,54 @@
+# Can the Apple xnu tree build for armv7 here? A probe, not a release build.
+#
+# The repository builds Darwin 13 (xnu-hd2, MasterVersion 13.0.0). The target is
+# Darwin 15+, and apple-oss-distributions/xnu carries osfmk/arm and pexpert/arm for
+# armv7 in the 8019 tag. Whether it *builds* outside macOS is the open question,
+# and this workflow answers it by trying and reporting where it stops.
+#
+# It is meant to fail: a red run whose log names the first missing piece is the
+# result. The log is kept as an artifact every time.
+
+name: apple-armv7-probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "apple-oss-distributions/xnu tag"
+        default: "xnu-8019.41.5"
+        required: true
+
+jobs:
+  probe:
+    name: Probe ${{ inputs.tag }} for armv7 on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain packages
+        run: |
+          # What a Linux host can plausibly provide. bsdmake and xcrun are macOS
+          # tools and are deliberately absent: the probe records them as missing
+          # rather than pretending.
+          sudo apt-get update -qq
+          for p in build-essential bison flex perl python3 libssl-dev zlib1g-dev \
+                   libxml2-dev uuid-dev llvm clang lld ninja-build cmake; do
+            sudo apt-get install -y -qq "$p" >/dev/null 2>&1 || echo "not available: $p"
+          done
+
+      - name: Probe
+        run: |
+          set -o pipefail
+          TAG="${{ inputs.tag }}" bash tools/xnu/apple-armv7-probe.sh 2>&1 | tee /tmp/probe.log
+
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-armv7-probe-${{ github.run_number }}
+          path: |
+            /tmp/probe.log
+            ~/ios-port/apple-build.log
+          if-no-files-found: warn
+          retention-days: 14
