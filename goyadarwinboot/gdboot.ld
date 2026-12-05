@@ -20,8 +20,15 @@ SECTIONS
 
     .text : {
         /* Offset 0 must be the branch and the identity string, so the blob can
-         * be jumped to directly and recognised in a hex dump. */
-        *(.text.entry)
+         * be jumped to directly and recognised in a hex dump.
+         *
+         * KEEP is what makes this true. `--gc-sections` does not know that the
+         * entry section is reachable: the only thing that refers to _start is the
+         * entry point in the ELF header, which is not a relocation. So the whole
+         * section was collected and the image began with the code of the next
+         * function -- no branch, no "GDBOOT", and the word after the string was an
+         * instruction (0xe320f000) that looked like a plausible offset. */
+        KEEP(*(.text.entry))
         *(.text .text.*)
     }
 
