@@ -30,5 +30,8 @@ build/
 
 # Test images live in test/, and the big ones are never committed
 test/*.img
+# ... except the boot images we build on purpose: those are small, and they are
+# the thing to flash. Everything else under test/ stays out (the rootfs is 2 GiB).
+!test/boot-*.img
 test/*.tar
 test/*.zip
