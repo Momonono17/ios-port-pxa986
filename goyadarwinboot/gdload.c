@@ -98,13 +98,22 @@ struct handoff gdload(const u8 *kernel, u32 size, u32 entry_virt)
     u32 argsp = (tree + 1023u) & ~1023u;
     u32 top  = (argsp + (u32)sizeof(struct boot_args) + MB - 1) & ~(MB - 1);
 
+    stage(2, GREEN);                                   /* layout computed, memory not touched yet */
+    {   /* one word first: if the tablet dies here, the destination is not usable RAM */
+        volatile u32 *probe = (volatile u32 *)PHYS_BASE;
+        *probe = 0x600DF00Du;
+        stage(3, GREEN);                               /* a write to the destination survived */
+        if (*probe != 0x600DF00Du) { stage(4, RED); return bad; }
+        stage(4, GREEN);                               /* and reads back */
+    }
+
     /* zero kernel region + first L1 table; this is where the kernel will live */
     for (u32 a = PHYS_BASE, n = 0; a < top + MB; a += MB, n++) {
         u32 len = (top + MB - a < MB) ? top + MB - a : MB;
         zero((volatile u8 *)a, len);
         tick(0, n, 0x00FFFF00u);                       /* yellow: one MiB cleared */
     }
-    stage(2, GREEN);                                   /* memory cleared */
+    stage(5, GREEN);                                   /* memory cleared */
 
     lc = kernel + sizeof(*mh);
     for (i = 0; i < mh->ncmds; i++) {
@@ -120,7 +129,7 @@ struct handoff gdload(const u8 *kernel, u32 size, u32 entry_virt)
         }
         lc += sc->cmdsize;
     }
-    stage(3, GREEN);                                   /* segments copied */
+    stage(6, GREEN);                                   /* segments copied */
 
     struct boot_args *a = (struct boot_args *)argsp;
     a->Revision = 1; a->Version = 2;
@@ -131,7 +140,7 @@ struct handoff gdload(const u8 *kernel, u32 size, u32 entry_virt)
     a->machineType = 0;
     a->deviceTreeP = 0; a->deviceTreeLength = 0;       /* TODO: Apple-format device tree */
     for (i = 0; i < sizeof(line); i++) a->CommandLine[i] = line[i];
-    stage(4, BLUE);                                    /* about to enter the kernel */
+    stage(7, BLUE);                                    /* about to enter the kernel */
 
     struct handoff ok = { argsp, PHYS_BASE + (entry_virt - VIRT_BASE) };
     return ok;

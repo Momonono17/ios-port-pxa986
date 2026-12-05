@@ -60,9 +60,11 @@ et la tablette redémarrait aussitôt. `gdload.c` fait maintenant ce que
   `0x17000000` 1024x600x32, ligne de commande `-v debug=0x14e rd=md0 cpus=1`) ;
 - vide les caches, coupe la MMU, saute à l'entrée **physique** avec `r0 = boot_args`.
 
-À l'écran, des carrés en haut à gauche (ligne 40-56) : 1 vert = le code C tourne,
-2 = Mach-O compris, 3 = mémoire effacée, 4 = segments copiés, 5 bleu = on entre dans
-le noyau. Un carré **rouge** = refus (Mach-O invalide ou adresses hors zone).
+À l'écran, de gros carrés en haut à gauche (ligne 40-56), un par étape : 1 = le code C
+tourne, 2 = Mach-O compris, 3 = disposition calculée, 4 = un mot écrit à la destination,
+5 = relu, 6 = mémoire effacée, 7 = segments copiés, 8 (bleu) = on entre dans le noyau.
+Sous eux, de petits carrés : jaunes = 1 Mio effacé, cyan = 1 Mio copié. Un carré
+**rouge** = refus (Mach-O invalide, adresses hors zone, relecture différente).
 
 La pile est à `0x2F000000` (DRAM libre sous l'image) : en `.bss` elle recouvrait le
 noyau ajouté à la suite du blob.
