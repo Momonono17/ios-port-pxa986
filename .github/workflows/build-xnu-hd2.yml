@@ -1,0 +1,78 @@
+# Build the real PXA988 kernel, on GitHub's runners, and keep the result as an
+# artefact.
+#
+# tools/xnu/build-all.sh is the recipe: it clones Garysss123/xnu-hd2 at a pinned
+# commit, applies our two patches (the Linux build fixes and the PXA988 board),
+# builds the host tools (blocksruntime, libdispatch, cctools), then compiles
+# `debug arm pxa988` and leaves the kernel at
+#   $IOS/build/xnu/obj/DEBUG_ARM_PXA988/mach_kernel
+#
+# Running it here rather than in a Codespace means the build survives the session:
+# the log and the kernel are attached to the run, and a rerun starts from a clean
+# machine, so a failure is the code's fault and not the leftover state's.
+
+name: build-xnu-hd2
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "skip the dependencies and go straight to the kernel (deps already cached)"
+        type: boolean
+        default: false
+
+jobs:
+  kernel:
+    name: XNU debug arm pxa988
+    # The build takes hours. A hosted runner is killed at six hours and has 14 GB
+    # of disk, which the toolchain plus two source trees plus the objects fit in.
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show the machine we are building on
+        run: |
+          nproc
+          free -g
+          df -h /
+
+      - name: Build the kernel
+        run: |
+          # The script installs its own packages (clang-18, bison, perl, ...) and
+          # needs no password here: the runner's user has passwordless sudo.
+          # `pipefail` because the tee below would otherwise hide the script's
+          # exit code, and a build that failed would report success.
+          set -o pipefail
+          bash tools/xnu/build-all.sh 2>&1 | tee /tmp/build-all.log
+
+      - name: What came out
+        if: always()
+        run: |
+          K="$HOME/ios-port/build/xnu/obj/DEBUG_ARM_PXA988/mach_kernel"
+          if [ -f "$K" ]; then
+            ls -l "$K"
+            file "$K" || true
+            # A Mach-O kernel, not a Linux binary: say so from the header bytes,
+            # so a truncated or wrongly linked file is visible without a Mac.
+            head -c 8 "$K" | xxd
+            # inspect-kernel.sh reads $IOS/build/.../mach_kernel itself and takes
+            # the machine configuration and a symbol pattern, not a path.
+            bash tools/xnu/scripts/inspect-kernel.sh PXA988 || true
+          else
+            echo "no kernel was produced"
+          fi
+
+      - name: Keep the kernel and the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xnu-pxa988-${{ github.run_number }}
+          # The log goes with it every time: a failed run's last lines are the
+          # only way to see what stopped, and the runner is gone afterwards.
+          path: |
+            /tmp/build-all.log
+            ~/ios-port/build/xnu/obj/DEBUG_ARM_PXA988/mach_kernel
+            ~/ios-port/build/xnu/obj/DEBUG_ARM_PXA988/mach_kernel.*
+          if-no-files-found: warn
+          retention-days: 14
