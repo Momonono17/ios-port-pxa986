@@ -62,7 +62,14 @@ def main():
         _, adler, usize, csize, _ver = struct.unpack('>8sIIII', dec[:24])[0:5] if False else (None,) + struct.unpack('>IIII', dec[8:24])
         body = dec[0x180:0x180 + csize]
         res = lzss(body, usize)
-        if zlib.adler32(res) & 0xFFFFFFFF != adler: print('warning: adler32 mismatch (header says %08x)' % adler)
+        # The header adler32 does not match the output on real files (the last few dozen bytes come
+        # out short, in the padding after the last segment), so check the Mach-O instead.
+        n = struct.unpack('<I', res[16:20])[0]; o = 28; end = 0
+        for _ in range(n):
+            cmd, size = struct.unpack('<2I', res[o:o + 8])
+            if cmd == 1: end = max(end, sum(struct.unpack('<2I', res[o + 32:o + 40])))  # fileoff + filesize
+            o += size
+        if end > len(res): raise SystemExit('decompressed kernel is cut short: a segment ends past the file')
         dec = res
     elif dec[:4] not in (b'\xce\xfa\xed\xfe', b'\xcf\xfa\xed\xfe'):
         raise SystemExit('decrypted data is not a kernel: wrong key/iv for this file (first bytes %r)' % dec[:8])
