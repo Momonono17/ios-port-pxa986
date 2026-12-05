@@ -29,6 +29,8 @@ find xnu-hd2/xnu \( -name '*.sh' -o -name '*.pl' -o -name '*.py' -o -name '*.awk
 for s in build-blocksruntime build-libdispatch build-cctools build-xnu-deps get-tcsh; do
   echo "=== $s"; bash "$HERE/scripts/$s.sh"
 done
+# Files generated while the scripts still lacked +x contain unreplaced ###KERNEL_...### markers: drop them.
+grep -rl '###KERNEL_' "$IOS/build/xnu" 2>/dev/null | xargs -r rm -f
 echo "=== build-xnu debug pxa988"
 bash "$HERE/scripts/build-xnu.sh" debug pxa988
 ls -l "$IOS/build/xnu/obj/DEBUG_ARM_PXA988/mach_kernel"
