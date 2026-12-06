@@ -76,9 +76,23 @@ jobs:
             echo '```'
             tail -60 /tmp/build-all.log
             echo '```'
+            echo '### filelists in the object tree'
+            find "$HOME/ios-port/build/xnu/obj" -name '*.filelist' 2>/dev/null | head -10 || true
           } >> "$GITHUB_STEP_SUMMARY"
-          msg=$(tail -40 /tmp/build-all.log | cut -c1-200 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')
-          echo "::error::build-all failed; last 40 lines, first 200 chars each:${msg}"
+          # The last lines alone said nothing about the filelist the link wanted,
+          # so search the whole log for the steps that produce it.
+          msg=$(
+            {
+              tail -40 /tmp/build-all.log
+              echo '--- filelist / config / errors'
+              grep -n 'LDFILELIST\|filelist\|doconf\|No rule\|error:' /tmp/build-all.log | tail -30 || true
+              echo '--- make passes that stopped'
+              grep -c '=== make stopped' /tmp/build-all.log || true
+              echo '--- filelists present'
+              find "$HOME/ios-port/build/xnu/obj" -name '*.filelist' 2>/dev/null | head -10 || true
+            } | cut -c1-200 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }'
+          )
+          echo "::error::build-all failed; last 40 lines and the filelist search:${msg}"
 
       - name: What came out
         if: always()
