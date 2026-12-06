@@ -73,7 +73,18 @@ log : l'étape d'upload cherchait `obj/release_ARM_PXA988`, le build écrit
 `obj/RELEASE_ARM_PXA988`. Le nom est maintenant calculé une fois et passé par
 `GITHUB_ENV`.
 
-## L'image à flasher : `test/boot-xnu-pxa988.img`
+## L'image à flasher : `test/boot-gdboot-uboot.img`
+
+> **Depuis le 6 décembre** : `test/boot-xnu-pxa988.img` et
+> `test/boot-xnu-pxa988-uboot.img` ne démarrent pas — elles contiennent le
+> Mach-O brut, sans chargeur (voir la fin de cette section). Les deux images
+> qui démarrent sont `test/boot-gdboot-uboot.img` (U-Boot, `fastboot boot`) et
+> `test/boot-gdboot-sboot.img` (S-Boot, `fastboot flash boot`), chargeur
+> GoyaDarwinBoot et device tree inclus. Le build CI les reconstruit à chaque
+> noyau vert, en même temps que `out/mach_kernel.release.pxa988`, et les
+> commite dans le dépôt (pas besoin de login ni d'artefact).
+
+### Historique : `test/boot-xnu-pxa988.img`
 
 ```
 6 215 680 o  sha256 0fd55cdc55e460e0…

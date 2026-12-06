@@ -157,23 +157,15 @@ jobs:
           python3 tools/goyadarwinboot.py \
             --kernel out/mach_kernel.release.pxa988 \
             --out test/boot-gdboot-sboot.img --load-addr 0x10008000
-          # The plain boot.img images carry the kernel too, and notes/ still
-          # names one of them as the image to flash: rebuild them from the same
-          # kernel so no tracked image can hide an older build again.
-          python3 tools/make_bootimg.py \
-            --kernel out/mach_kernel.release.pxa988 \
-            --out test/boot-xnu-pxa988.img --name xnu-pxa988 \
-            --cmdline "console=ttyS2,115200 rd=disk0s2 -v"
-          python3 tools/make_bootimg.py \
-            --kernel out/mach_kernel.release.pxa988 \
-            --out test/boot-xnu-pxa988-uboot.img --uboot --name xnu-pxa988 \
-            --cmdline "console=ttyS2,115200 rd=disk0s2 -v"
+          # test/boot-xnu-pxa988*.img are not rebuilt here: they hold the raw
+          # Mach-O with no loader, so they cannot start on this tablet. Only
+          # the goyadarwinboot images are flashable, and those are what the
+          # notes point at now.
           ls -l out/mach_kernel.release.pxa988 test/boot-gdboot-uboot.img
           git config user.name "goya-bot"
           git config user.email "goya-bot@users.noreply.github.com"
           git add out/mach_kernel.release.pxa988 \
-                  test/boot-gdboot-uboot.img test/boot-gdboot-sboot.img \
-                  test/boot-xnu-pxa988.img test/boot-xnu-pxa988-uboot.img
+                  test/boot-gdboot-uboot.img test/boot-gdboot-sboot.img
           if git diff --cached --quiet; then echo "images unchanged"; exit 0; fi
           git commit -m "build: kernel and boot images from ${{ github.sha }}"
           git push || { git pull --rebase && git push; }
