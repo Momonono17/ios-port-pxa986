@@ -1,0 +1,16 @@
+diff --git a/xnu/bsd/kern/makesyscalls.sh b/xnu/bsd/kern/makesyscalls.sh
+index e1d3072..c6cadac 100644
+--- a/xnu/bsd/kern/makesyscalls.sh
++++ b/xnu/bsd/kern/makesyscalls.sh
+@@ -246,6 +246,11 @@ s/\$//g
+ 		printf "#else \n" > sysarg
+ 		printf "/* ARM does not need mungers for BSD system calls. */\n" > sysarg
+ 		printf "#define munge_w  NULL \n" > sysarg
++		printf "#define munge_wllll  NULL \n" > sysarg
++		printf "#define munge_ll  NULL \n" > sysarg
++		printf "#define munge_wwlw  NULL \n" > sysarg
++		printf "#define munge_wwws  NULL \n" > sysarg
++		printf "#define munge_wlww  NULL \n" > sysarg
+ 		printf "#define munge_ww  NULL \n" > sysarg
+ 		printf "#define munge_www  NULL \n" > sysarg
+ 		printf "#define munge_wwww  NULL \n" > sysarg
