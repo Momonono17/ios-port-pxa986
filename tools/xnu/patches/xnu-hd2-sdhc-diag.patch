@@ -1,17 +1,8 @@
 diff --git a/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/IOS7GoyaSDHC.cpp b/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/IOS7GoyaSDHC.cpp
-index 25b77fe..300eb3d 100644
+index 25b77fe..ae90b47 100644
 --- a/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/IOS7GoyaSDHC.cpp
 +++ b/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/IOS7GoyaSDHC.cpp
-@@ -50,7 +50,7 @@ typedef void *PVOID;
- #define SD_WR16(c, off, v)  do { *(volatile uint16_t *)((c)->Regs + (off)) = (uint16_t)(v); OSSynchronizeIO(); } while (0)
- #define SD_WR32(c, off, v)  do { *(volatile uint32_t *)((c)->Regs + (off)) = (uint32_t)(v); OSSynchronizeIO(); } while (0)
- #define SD_STALL(us)        IODelay(us)
--#define SD_LOG(...)         kprintf(__VA_ARGS__)
-+#define SD_LOG(...)         IOLog(__VA_ARGS__)
- #define SD_DATA_PORT(c)     ((volatile ULONG *)((c)->Regs + SDHC_BUFFER))
- 
- #pragma clang diagnostic push
-@@ -145,6 +145,24 @@ bool IOS7GoyaSDHC::start(IOService *provider)
+@@ -145,6 +145,22 @@ bool IOS7GoyaSDHC::start(IOService *provider)
      if (st != SD_OK) {
          IOLog("GoyaSDHC: card init failed (%d, INTSTS %08x, PRESENT %08x)\n", st, host.LastIntSts,
                SD_RD32(&host, SDHC_PRESENT));
@@ -30,31 +21,7 @@ index 25b77fe..300eb3d 100644
 +            IOLog("GoyaSDHC: HOSTCTL %02x PWR %02x CLK %04x CAPS %08x %08x INTEN %08x GPIO0 %08x\n",
 +                  SD_RD8(&host, 0x28), SD_RD8(&host, 0x29), SD_RD16(&host, 0x2C), SD_RD32(&host, 0x40),
 +                  SD_RD32(&host, 0x44), SD_RD32(&host, 0x34), gpioRegs ? gpioRegs[0] : 0);
-+            IOLog("GoyaSDHC: (pause 10 s so the screen can be photographed)\n");
-+            IOSleep(10000);
 +        }
          return false;
      }
      if (PE_parse_boot_argn("goya_sd_rw", &rw, sizeof(rw)) && rw == 1) writable = true;
-diff --git a/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/goya_sdcore.inc b/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/goya_sdcore.inc
-index 69e6c24..bd7c1e8 100644
---- a/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/goya_sdcore.inc
-+++ b/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/goya_sdcore.inc
-@@ -494,10 +494,16 @@ static SD_STATUS SdInitCard(SD_HOST *c)
- 
-     SdCmd(c, 0, 0, R_NONE, 0, NULL);
-     SD_STALL(1000);
--    v2 = (SdCmd(c, 8, 0x1AA, R_R7, 0, r) == SD_OK) && ((r[0] & 0xFFF) == 0x1AA);
-+    {   /* Goya diagnostic: which step fails, with the raw status each time */
-+        SD_STATUS s8 = SdCmd(c, 8, 0x1AA, R_R7, 0, r);
-+        SD_LOG("goyasdhc: CMD8 st %d INTSTS %08x resp %08x\n", (int)s8, c->LastIntSts, r[0]);
-+        v2 = (s8 == SD_OK) && ((r[0] & 0xFFF) == 0x1AA);
-+    }
- 
-     for (i = 0; i < 1000; i++) {                     /* ACMD41 for up to ~1 s */
-         st = SdAppCmd(c, 41, (v2 ? 0x40000000UL : 0) | 0x00FF8000UL, R_R3, r);
-+        if (i < 3 || i == 999)
-+            SD_LOG("goyasdhc: ACMD41 try %u st %d INTSTS %08x resp %08x\n", i, (int)st, c->LastIntSts, r[0]);
-         if (st == SD_OK && (r[0] & 0x80000000UL)) { ocr = r[0]; break; }
-         SD_STALL(1000);
-     }
