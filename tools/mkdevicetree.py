@@ -91,6 +91,11 @@ def with_chosen(root):
     if not any(c.name == 'chosen' for c in root.children):
         ch = Node('chosen'); mm = Node('memory-map'); ch.children.append(mm)
         root.children.append(ch)
+    for c in root.children:
+        if c.name == 'chosen':
+            for m in c.children:
+                if m.name == 'memory-map' and not any(k == 'RAMDisk' for k, _ in m.props):
+                    m.props.append(('RAMDisk', b'\0' * 8))   # patched by the loader at boot
     return root
 
 if __name__ == '__main__':

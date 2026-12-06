@@ -35,3 +35,5 @@ print("bars",sorted(bars))
 import struct as st
 t=0x20733000
 print("tree hdr",st.unpack('<II',bytes(mu.mem_read(t,8))), bytes(mu.mem_read(t+8,32)).rstrip(b'\0'))
+rd=bytes(mu.mem_read(0x20733000+0x1000,16)); print("rd?",rd.hex())
+d=bytes(mu.mem_read(0x20733000,5000)); i=d.find(b'RAMDisk'); print("RAMDisk prop",st.unpack('<III',d[i+32:i+44]) if i>0 else None)

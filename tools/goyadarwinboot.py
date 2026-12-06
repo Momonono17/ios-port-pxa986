@@ -171,7 +171,7 @@ def check_kernel(data):
     return entry
 
 
-def build(kernel_path, out_path, load_addr, assembler=None, keep=None, devicetree=None):
+def build(kernel_path, out_path, load_addr, assembler=None, keep=None, devicetree=None, ramdisk=None):
     with open(kernel_path, "rb") as f:
         kernel = f.read()
     entry = check_kernel(kernel)
@@ -219,12 +219,17 @@ def build(kernel_path, out_path, load_addr, assembler=None, keep=None, devicetre
     if devicetree:
         with open(devicetree, "rb") as f:
             dt = f.read()
-    for sym, val in (("gdboot_kernel_size", len(kernel)), ("gdboot_dt_size", len(dt))):
+    rd = b""
+    if ramdisk:
+        with open(ramdisk, "rb") as f:
+            rd = f.read()
+    for sym, val in (("gdboot_kernel_size", len(kernel)), ("gdboot_dt_size", len(dt)),
+                     ("gdboot_rd_size", len(rd))):
         o = syms[sym] - syms["_start"]
         blob = blob[:o] + struct.pack("<I", val) + blob[o + 4:]
         if struct.unpack("<I", blob[o:o + 4])[0] != val:
             raise SystemExit("error: %s did not read back" % sym)
-    image = blob + kernel + b"\0" * (-len(kernel) % 4) + dt
+    image = blob + kernel + b"\0" * (-len(kernel) % 4) + dt + b"\0" * (-len(dt) % 4) + rd
     with open(os.path.join(workdir, "gdboot-payload.bin"), "wb") as f:
         f.write(image)
 
@@ -260,6 +265,7 @@ def main(argv=None):
     ap.add_argument("--devicetree", default=None,
                     help="Apple-format device tree (.bin) to hand to the kernel, or a .dtsi "
                          "(compiled with tools/mkdevicetree.py). Default: devicetree/goyawifi.dtsi")
+    ap.add_argument("--ramdisk", default=None, help="ramdisk.dmg to hand to the kernel (rd=md0)")
     ap.add_argument("--no-devicetree", action="store_true", help="boot without a device tree")
     ap.add_argument("--keep", default=None, help="directory for the intermediate files")
     args = ap.parse_args(argv)
@@ -276,7 +282,7 @@ def main(argv=None):
                 os.makedirs(os.path.dirname(binpath), exist_ok=True)
                 open(binpath, "wb").write(mkdevicetree.emit(root))
                 dt = binpath
-        build(args.kernel, args.out, args.load_addr, args.assembler, args.keep, dt)
+        build(args.kernel, args.out, args.load_addr, args.assembler, args.keep, dt, args.ramdisk)
     except SystemExit:
         raise
     return 0

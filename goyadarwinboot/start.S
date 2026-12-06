@@ -129,6 +129,9 @@ gdboot_dt_size:
     .word   0
 gdboot_kernel_size:
     .word   0
+    .globl  gdboot_rd_size
+gdboot_rd_size:
+    .word   0
 gdboot_status:
     .word   0                  /* 0 = nothing done, 1 = ok, 2 = bad magic, ... */
 

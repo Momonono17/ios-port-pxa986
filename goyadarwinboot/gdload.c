@@ -40,6 +40,7 @@ struct segment_command {
  * appended right after the kernel file, padded to 4) and the kernel file size. */
 extern volatile u32 gdboot_dt_size;
 extern volatile u32 gdboot_kernel_size;
+extern volatile u32 gdboot_rd_size;      /* ramdisk, appended after the device tree */
 
 static void zero(volatile u8 *p, u32 n) { while (n--) *p++ = 0; }
 static void copy(volatile u8 *d, const u8 *s, u32 n) { while (n--) *d++ = *s++; }
@@ -102,7 +103,9 @@ u32 gdload(const u8 *kernel, u32 size, u32 entry_virt, u32 *entry_phys)
     u32 pos  = (PHYS_BASE + (hi - VIRT_BASE) + 0xFFFu) & ~0xFFFu;
     u32 tree = pos;
     u32 dtsize = gdboot_dt_size;
-    u32 argsp = (tree + dtsize + 1023u) & ~1023u;
+    u32 rdsize = gdboot_rd_size;
+    u32 rdphys = (tree + dtsize + 0xFFFu) & ~0xFFFu;
+    u32 argsp = (rdphys + rdsize + 1023u) & ~1023u;
     u32 top  = (argsp + (u32)sizeof(struct boot_args) + MB - 1) & ~(MB - 1);
 
     stage(2, GREEN);                                   /* layout computed, memory not touched yet */
@@ -139,6 +142,29 @@ u32 gdload(const u8 *kernel, u32 size, u32 entry_virt, u32 *entry_phys)
     if (dtsize) {                                      /* device tree follows the kernel file */
         const u8 *dt = kernel + ((gdboot_kernel_size + 3u) & ~3u);
         copy((volatile u8 *)tree, dt, dtsize);
+        if (rdsize) {
+            const u8 *rd = dt + ((dtsize + 3u) & ~3u);
+            u32 off = 0;
+            while (off < rdsize) {
+                u32 len = (rdsize - off < MB) ? rdsize - off : MB;
+                copy((volatile u8 *)(rdphys + off), rd + off, len);
+                tick(1, 8 + (off / MB), 0x00FF00FFu);          /* magenta: one MiB of ramdisk */
+                off += len;
+            }
+            /* /chosen/memory-map/RAMDisk = { physical address, size }: patch the property
+             * whose 32-byte name is "RAMDisk" (mkdevicetree.py leaves it zeroed). */
+            volatile u8 *t = (volatile u8 *)tree;
+            for (u32 o = 0; o + 44 <= dtsize; o += 4) {
+                static const char nm[] = "RAMDisk";
+                u32 k = 0;
+                while (k < 8 && t[o + k] == (u8)nm[k]) k++;
+                if (k == 8) {
+                    volatile u32 *v = (volatile u32 *)(t + o + 36);   /* name[32], length[4], data */
+                    v[0] = rdphys; v[1] = rdsize;
+                    break;
+                }
+            }
+        }
     }
     stage(6, GREEN);                                   /* segments copied */
 
