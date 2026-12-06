@@ -10,6 +10,9 @@ mkdir -p $OUT/obj $OUT/sym $OUT/dst
 export PATH=$T/bin:$T/xbin:$PATH
 cd $IOS/src/xnu-hd2/xnu
 EXTRA=("$@")
+KCFG_UC=$(printf '%s' "$KCFG" | tr 'a-z' 'A-Z')
+MCFG_UC=$(printf '%s' "$MCFG" | tr 'a-z' 'A-Z')
+OBJ=$OUT/obj/${KCFG_UC}_ARM_${MCFG_UC}
 
 run_make() {
   make TARGET_CONFIGS="$KCFG arm $MCFG" \
@@ -18,14 +21,22 @@ run_make() {
     MAKEJOBS=-j16 "${EXTRA[@]}"
 }
 
-# One pass is not enough: the bsd component's Makefile (bsd/RELEASE/Makefile,
-# the one that knows how to write bsd.filelist) is generated while the top-level
-# make is already running, so the link in that same pass can stop with
-# "No rule to make target '.../bsd/RELEASE/bsd.filelist'".  A second make finds
-# the file, the rule and the objects already built, and only finishes the link.
-# Nothing is deleted between the two, so objects are not rebuilt.
+# A release build compiles every bsd object and then stops the link with
+# "No rule to make target '.../bsd/RELEASE/bsd.filelist'": the rule that writes
+# that list lives in bsd/RELEASE/Makefile, which doconf generates during the
+# same make run, and the top-level graph never asks for the list by name. Ask
+# for it directly -- the objects are already built -- then let make finish.
+# Kept in one place so a real compile error still ends the script with make's
+# own message.
 if ! run_make; then
-  echo "=== make stopped; running it once more without cleaning (generated" >&2
-  echo "    bsd makefile only exists after the first pass)" >&2
+  echo "=== make stopped; asking for bsd.filelist and running it again" >&2
+  if [ -d "$OBJ/bsd/RELEASE" ]; then
+    make -C "$OBJ/bsd/RELEASE" \
+      SRCROOT=$PWD OBJROOT=$OUT/obj TARGET="$OBJ/bsd/RELEASE" \
+      RELATIVE_SOURCE_PATH=bsd \
+      KERNEL_CONFIG=$KCFG_UC ARCH_CONFIG=ARM MACHINE_CONFIG=$MCFG_UC \
+      XCRUN=$T/bin/xcrun SDKROOT=/ HOST_SDKROOT=/ HOST_CC="$T/bin/host-clang" \
+      bsd.filelist || true
+  fi
   run_make
 fi

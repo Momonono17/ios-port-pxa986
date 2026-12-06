@@ -81,16 +81,20 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           # The last lines alone said nothing about the filelist the link wanted,
           # so search the whole log for the steps that produce it.
+          # Small answers first, so a truncated annotation still shows them.
           msg=$(
             {
-              tail -40 /tmp/build-all.log
-              echo '--- filelist / config / errors'
-              grep -n 'LDFILELIST\|filelist\|doconf\|No rule\|error:' /tmp/build-all.log | tail -30 || true
-              echo '--- make passes that stopped'
-              grep -c '=== make stopped' /tmp/build-all.log || true
               echo '--- filelists present'
               find "$HOME/ios-port/build/xnu/obj" -name '*.filelist' 2>/dev/null | head -10 || true
-            } | cut -c1-200 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }'
+              echo '--- LDFILELIST lines'
+              grep -n 'LDFILELIST' /tmp/build-all.log | tail -15 || true
+              echo '--- make passes that stopped'
+              grep -c '=== make stopped' /tmp/build-all.log || true
+              echo '--- tail'
+              tail -30 /tmp/build-all.log
+              echo '--- errors'
+              grep -n 'No rule\|error:' /tmp/build-all.log | tail -15 || true
+            } | cut -c1-180 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }'
           )
           echo "::error::build-all failed; last 40 lines and the filelist search:${msg}"
 
