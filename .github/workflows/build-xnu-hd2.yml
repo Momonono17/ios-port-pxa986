@@ -34,6 +34,11 @@ on:
       - "tools/xnu/**"
       - ".github/workflows/build-xnu-hd2.yml"
 
+permissions:
+  # The last step commits the fresh kernel and the boot images: the artifact
+  # needs a GitHub login to download, the repository does not.
+  contents: write
+
 jobs:
   kernel:
     name: XNU debug arm pxa988
@@ -131,3 +136,29 @@ jobs:
             ~/ios-port/build/xnu/obj/${{ env.KCFG }}_ARM_PXA988/mach_kernel
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Put the kernel and the boot images in the repository
+        # The artifact needs a GitHub login; a file in the repository does not.
+        # The images are rebuilt here so test/ can never again hold a kernel
+        # from an older build. A push made with GITHUB_TOKEN does not start
+        # this or any other workflow, so there is no loop.
+        if: success()
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi
+          K="$HOME/ios-port/build/xnu/obj/${KCFG}_ARM_PXA988/mach_kernel"
+          cp "$K" out/mach_kernel.release.pxa988
+          python3 tools/goyadarwinboot.py \
+            --kernel out/mach_kernel.release.pxa988 \
+            --out test/boot-gdboot-uboot.img --load-addr 0x30000800
+          python3 tools/goyadarwinboot.py \
+            --kernel out/mach_kernel.release.pxa988 \
+            --out test/boot-gdboot-sboot.img --load-addr 0x10008000
+          ls -l out/mach_kernel.release.pxa988 test/boot-gdboot-uboot.img
+          git config user.name "goya-bot"
+          git config user.email "goya-bot@users.noreply.github.com"
+          git add out/mach_kernel.release.pxa988 \
+                  test/boot-gdboot-uboot.img test/boot-gdboot-sboot.img
+          if git diff --cached --quiet; then echo "images unchanged"; exit 0; fi
+          git commit -m "build: kernel and boot images from ${{ github.sha }}"
+          git push || { git pull --rebase && git push; }
