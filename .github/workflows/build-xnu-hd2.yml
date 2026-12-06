@@ -60,6 +60,26 @@ jobs:
           export FORCE_DEPS=${{ inputs.force_deps && '1' || '0' }}
           bash tools/xnu/build-all.sh ${{ inputs.config || 'release' }} 2>&1 | tee /tmp/build-all.log
 
+      - name: Say why the build stopped
+        if: failure()
+        run: |
+          # The runner is gone after the job, and the log in the artifact needs a
+          # GitHub login to read. A workflow annotation is readable without one,
+          # so put the tail of the log there, newlines encoded as %0A.
+          if [ ! -s /tmp/build-all.log ]; then
+            echo "::error::build-all.log is missing or empty"
+            exit 0
+          fi
+          tail -60 /tmp/build-all.log
+          {
+            echo '### build-all.sh stopped'
+            echo '```'
+            tail -60 /tmp/build-all.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          msg=$(tail -40 /tmp/build-all.log | cut -c1-200 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')
+          echo "::error::build-all failed; last 40 lines, first 200 chars each:${msg}"
+
       - name: What came out
         if: always()
         run: |

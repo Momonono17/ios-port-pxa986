@@ -1,5 +1,5 @@
 diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
-index 8f30712..c82399b 100644
+index 8f30712..4fade10 100644
 --- a/xnu/pexpert/arm/pe_pxa988.c
 +++ b/xnu/pexpert/arm/pe_pxa988.c
 @@ -139,11 +139,30 @@
@@ -41,7 +41,7 @@ index 8f30712..c82399b 100644
  
  uint64_t clock_decrementer = 0;
  
-@@ -182,6 +202,24 @@ static volatile char *gPxaLogCrash;
+@@ -182,6 +202,25 @@ static volatile char *gPxaLogCrash;
  static char pxa_early_buf[16384];
  static uint32_t pxa_early_used;
  
@@ -60,13 +60,14 @@ index 8f30712..c82399b 100644
 +static boolean_t pxa_prev_valid;
 +static char pxa_prev_last[GOYALOG_LAST_TEXT + 1];
 +static uint32_t pxa_prev_last_len;
++static uint32_t pxa_prev_done;
 +static char pxa_line[GOYALOG_LAST_TEXT];
 +static uint32_t pxa_line_len;
 +
  static boolean_t clock_initialized = FALSE;
  static volatile boolean_t clock_had_irq = FALSE;
  static uint32_t clock_last_raw;
-@@ -210,16 +248,60 @@ static uint32_t pxa_save_after;
+@@ -210,16 +249,60 @@ static uint32_t pxa_save_after;
  
  /* ---- RAM log --------------------------------------------------------------- */
  
@@ -128,7 +129,7 @@ index 8f30712..c82399b 100644
          return;
      }
      if (pxa_early_used < sizeof(pxa_early_buf))
-@@ -237,7 +319,7 @@ void pxa988_debug_putc(char c)
+@@ -237,7 +320,7 @@ void pxa988_debug_putc(char c)
       * free-running counter, the same clock as mach_absolute_time. (Counting tick
       * interrupts instead ran slow: each tick is re-armed after its interrupt, so
       * interrupt latency stretched every "second".) */
@@ -137,7 +138,7 @@ index 8f30712..c82399b 100644
          char ts[16];
          uint64_t t = PXA988_get_timebase();
          uint32_t s = (uint32_t)(t / MMP_TIMER_HZ);
-@@ -265,15 +347,160 @@ void pxa988_log_puts(const char *s)
+@@ -265,6 +348,92 @@ void pxa988_log_puts(const char *s)
          pxa988_debug_putc(*s++);
  }
  
@@ -178,6 +179,8 @@ index 8f30712..c82399b 100644
 +    kprintf("PREV-CODE: 0x%08x\n", pxa_prev_stop);
 +    if (n)
 +        kprintf("PREV-PANIC: %s\n", line);
++    else if (pxa_prev_done)
++        kprintf("PREV-PANIC: (none; the last boot reached the init exec)\n");
 +    else
 +        kprintf("PREV-PANIC: (none, no crash text)\n");
 +
@@ -228,13 +231,12 @@ index 8f30712..c82399b 100644
  static void pxa988_log_init(void)
  {
      volatile goyalog_hdr_t *h;
--    uint32_t i;
-+    uint32_t i, prev_done = 0;
- 
+@@ -273,6 +442,64 @@ static void pxa988_log_init(void)
      h = (volatile goyalog_hdr_t *) ml_io_map(GOYALOG_PHYS, GOYALOG_SIZE);
      if (!h)
          return;
- 
++    pxa_prev_done = 0;
++
 +    if (h->Magic0 == GOYALOG_MAGIC0 && h->Magic1 == GOYALOG_MAGIC1) {
 +        volatile goyalog_last_t *rec =
 +            (volatile goyalog_last_t *)((volatile char *) h +
@@ -247,8 +249,7 @@ index 8f30712..c82399b 100644
 +                pxa_prev_last[i] = rec->Text[i];
 +            pxa_prev_last[i] = 0;
 +            pxa_prev_last_len = rec->Len;
-+            if (rec->Done == GOYALOG_BOOT_DONE)
-+                prev_done = GOYALOG_BOOT_DONE;
++            pxa_prev_done = (rec->Done == GOYALOG_BOOT_DONE) ? GOYALOG_BOOT_DONE : 0;
 +        }
 +        rec->Done = 0;
 +        rec->Magic = 0;
@@ -259,15 +260,12 @@ index 8f30712..c82399b 100644
 +     * them before the reset below clears the log; the framebuffer console is
 +     * not up yet, so PE_init_SocSupport_stub() replays them after it is.
 +     *
-+     * A RUNNING log without BOOT_DONE never got past the init exec (it stopped
-+     * in load_init_program or inside execve): save its tail too, so the compact
-+     * replay can name the last line even when no panic was recorded.
++     * A RUNNING log is saved as well, whatever its BOOT_DONE state: a hang
++     * after the init exec (launchd) leaves no panic and no changed marker, and
++     * on this tablet the three replayed lines are the only trace of it.
 +     */
 +    if (h->Magic0 == GOYALOG_MAGIC0 && h->Magic1 == GOYALOG_MAGIC1 &&
-+        (h->State == GOYALOG_CRASHED ||
-+         (h->State == GOYALOG_RUNNING &&
-+          (h->CrashUsed > 0 || h->StopCode == GOYALOG_STOP_DARWIN_PANIC ||
-+           prev_done != GOYALOG_BOOT_DONE)))) {
++        (h->State == GOYALOG_CRASHED || h->State == GOYALOG_RUNNING)) {
 +        uint32_t used = h->Used, crash = h->CrashUsed, i;
 +
 +        if (used > GOYALOG_TEXT_MAX)
@@ -295,10 +293,9 @@ index 8f30712..c82399b 100644
 +            h->StopCode = 0;
 +        }
 +    }
-+
+ 
      /*
       * GoyaDarwinBoot.efi starts the log (State = RUNNING, its own lines). Keep
-      * those and append. Otherwise start a new log with the next boot number.
 @@ -939,6 +1166,7 @@ void PE_init_SocSupport_stub(void)
  
      PXA988_uart_init();
