@@ -1,0 +1,14 @@
+diff --git a/xnu/osfmk/arm/machine_routines.c b/xnu/osfmk/arm/machine_routines.c
+--- a/xnu/osfmk/arm/machine_routines.c	2026-12-06 15:43:34.040083733 +0100
++++ b/xnu/osfmk/arm/machine_routines.c	2026-12-06 15:43:34.072924918 +0100
+@@ -266,7 +266,9 @@
+  */
+ int ml_get_max_cpus(void)
+ {
+-    return (machine_info.max_cpus);
++    /* Goya: mcache_init() sizes its per-CPU arrays from this long before the
++     * platform expert calls ml_init_max_cpus(); never report 0 CPUs. */
++    return (machine_info.max_cpus > 0 ? machine_info.max_cpus : 1);
+ }
+ 
+ void ml_init_max_cpus(unsigned long max_cpus)
