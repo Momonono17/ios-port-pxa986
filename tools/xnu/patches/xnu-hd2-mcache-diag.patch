@@ -1,0 +1,21 @@
+diff --git a/xnu/bsd/kern/mcache.c b/xnu/bsd/kern/mcache.c
+index 11553f2..df7fd19 100644
+--- a/xnu/bsd/kern/mcache.c
++++ b/xnu/bsd/kern/mcache.c
+@@ -696,6 +696,16 @@ mcache_free_ext(mcache_t *cp, mcache_obj_t *list)
+ 		(*cp->mc_slab_audit)(cp->mc_private, list, FALSE);
+ 
+ 	MCACHE_LOCK(&ccp->cc_lock);
++	/* Goya diagnostic: a CPU slot with objects counted but no filled bucket is a
++	 * zeroed (never initialised) slot: say which cache/cpu and repair it, instead
++	 * of faulting on a NULL bucket. */
++	if (ccp->cc_objs >= 0 && ccp->cc_filled == NULL) {
++		printf("mcache: bad cpu slot: cache %s ccp %p cpu_number %d ncpu %d objs %d pobjs %d bktsize %d\n",
++		    cp->mc_name, ccp, cpu_number(), ncpu, ccp->cc_objs, ccp->cc_pobjs, ccp->cc_bktsize);
++		ccp->cc_objs = -1;
++		if (ccp->cc_pfilled == NULL)
++			ccp->cc_pobjs = -1;
++	}
+ 	for (;;) {
+ 		/*
+ 		 * If there is space in the current CPU's filled bucket, put

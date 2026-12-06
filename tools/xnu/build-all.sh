@@ -43,7 +43,7 @@ if [ ! -d xnu-hd2 ]; then
   git -C xnu-hd2 apply --ignore-whitespace "$HERE/patches/xnu-hd2-pxa988.patch"
 fi
 # Patches added after the first clone: apply them to an existing tree too (skipped if already applied).
-for pf in xnu-hd2-darwin15-syscalls xnu-hd2-bsd-init-trace xnu-hd2-darwin15-munge xnu-hd2-darwin15-numsysent xnu-hd2-trap-diag xnu-hd2-trap-recover xnu-hd2-trap-guards xnu-hd2-boot-replay xnu-hd2-boot-initmap; do
+for pf in xnu-hd2-darwin15-syscalls xnu-hd2-bsd-init-trace xnu-hd2-darwin15-munge xnu-hd2-darwin15-numsysent xnu-hd2-trap-diag xnu-hd2-trap-recover xnu-hd2-trap-guards xnu-hd2-boot-replay xnu-hd2-boot-initmap xnu-hd2-mcache-diag; do
   if git -C xnu-hd2 apply --ignore-whitespace --check "$HERE/patches/$pf.patch" 2>/dev/null; then
     git -C xnu-hd2 apply --ignore-whitespace "$HERE/patches/$pf.patch" && echo "=== applied $pf"
   fi
