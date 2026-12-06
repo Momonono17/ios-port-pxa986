@@ -1,0 +1,13 @@
+diff --git a/xnu/bsd/kern/bsd_init.c b/xnu/bsd/kern/bsd_init.c
+index 64ccc6b..b7005cf 100644
+--- a/xnu/bsd/kern/bsd_init.c
++++ b/xnu/bsd/kern/bsd_init.c
+@@ -402,7 +402,7 @@ bsd_init(void)
+ 	boolean_t       netboot = FALSE;
+ #endif
+ 
+-#define bsd_init_kprintf(x...) // kprintf("bsd_init: " x)
++#define bsd_init_kprintf(x...) printf("bsd_init: " x)   /* Goya: trace bsd_init on screen */
+ 
+ 	throttle_init();
+ 
