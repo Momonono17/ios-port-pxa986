@@ -1,5 +1,5 @@
 diff --git a/xnu/bsd/kern/kern_exec.c b/xnu/bsd/kern/kern_exec.c
-index f2553e7..f3b4b1e 100644
+index f2553e7..8908ed8 100644
 --- a/xnu/bsd/kern/kern_exec.c
 +++ b/xnu/bsd/kern/kern_exec.c
 @@ -3705,6 +3705,10 @@ struct execve_args	init_exec_args;
@@ -105,11 +105,11 @@ index f2553e7..f3b4b1e 100644
  
  	/*
  	 * Set up argument block for fake call to execve.
-@@ -3792,6 +3843,16 @@ load_init_program(proc_t p)
- 	error = execve(p,&init_exec_args,retval);
+@@ -3793,9 +3844,41 @@ load_init_program(proc_t p)
  #if defined(BOARD_CONFIG_QSD8250_LEO)
      printf("Leo boot: init execve returned errno=%d (kernel result only)\n", error);
-+#endif
+ #endif
+-	if (error)
 +#if BOARD_CONFIG_PXA988
 +	/*
 +	 * Only mark the boot as done once execve() has returned 0: at that point
@@ -119,6 +119,32 @@ index f2553e7..f3b4b1e 100644
 +	if (error == 0)
 +		pxa988_log_boot_done();
 +	kprintf("exectrace: execve returned %d\n", error);
- #endif
- 	if (error)
++#endif
++	if (error) {
++#if BOARD_CONFIG_PXA988
++		int panic_on_failure = 0;
++
++		/*
++		 * sleh_abort's recovery turns a kernel-map abort during the exec into
++		 * EFAULT, and this panic then hid the diagnosis: the screen said
++		 * "Process 1 exec failed" and nothing said which copy failed or on
++		 * which map. Park the init thread instead, so the exectrace lines
++		 * above stay on screen and the RAM log keeps them for the next boot;
++		 * pxa_init_panic=1 restores the panic.
++		 */
++		(void) PE_parse_boot_argn("pxa_init_panic", &panic_on_failure,
++					  sizeof(panic_on_failure));
++		if (!panic_on_failure) {
++			kprintf("exectrace: init exec of %s failed, errno %d; "
++				"parked (pxa_init_panic=1 to panic)\n",
++				init_program_name, error);
++			for (;;)
++				(void) thread_block(THREAD_CONTINUE_NULL);
++		}
++#endif
  		panic("Process 1 exec of %s failed, errno %d",
+ 		      init_program_name, error);
++	}
+ }
+ 
+ /*

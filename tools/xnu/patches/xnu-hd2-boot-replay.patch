@@ -1,5 +1,5 @@
 diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
-index 8f30712..4fade10 100644
+index 8f30712..9d43b35 100644
 --- a/xnu/pexpert/arm/pe_pxa988.c
 +++ b/xnu/pexpert/arm/pe_pxa988.c
 @@ -139,11 +139,30 @@
@@ -296,11 +296,34 @@ index 8f30712..4fade10 100644
  
      /*
       * GoyaDarwinBoot.efi starts the log (State = RUNNING, its own lines). Keep
-@@ -939,6 +1166,7 @@ void PE_init_SocSupport_stub(void)
+@@ -878,6 +1105,13 @@ void PXA988_framebuffer_init(void)
+ 
+ /* ---- Halt, restart, panic -------------------------------------------------- */
+ 
++/*
++ * Which kernel is running, on the screen: the first line after the previous
++ * boot's replay, and the last line of a panic dump. A flashed image that shows
++ * an older date is not the build that was meant to be tested.
++ */
++#define PXA988_BUILD_STAMP  __DATE__ " " __TIME__
++
+ static int PXA988_halt_restart(unsigned int type)
+ {
+     if (gPxaLog)
+@@ -894,6 +1128,7 @@ void pxa988_panic_finish(void)
+     unsigned int wait = 20;
+     uint64_t start, limit;
+ 
++    kprintf("\nPXA988 BUILD %s\n", PXA988_BUILD_STAMP);
+     (void) PE_parse_boot_argn("pxa_panic_wait", &wait, sizeof(wait));
+     if (gPxaLog) {
+         gPxaLog->StopCode = GOYALOG_STOP_DARWIN_PANIC;
+@@ -939,6 +1174,8 @@ void PE_init_SocSupport_stub(void)
  
      PXA988_uart_init();
      PXA988_framebuffer_init();
 +    pxa988_replay_prev_log();
++    kprintf("PXA988 BUILD %s\n", PXA988_BUILD_STAMP);
  }
  
  #endif /* BOARD_CONFIG_PXA988 */
