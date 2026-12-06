@@ -30,3 +30,9 @@ the `*at` family first (simple wrappers over the existing calls); then vouchers.
   `work_interval_ctl`, `proc_rlimit_control`, stackshot/pgo.
 - 394/395 were `setlcid/getlcid` in Darwin 13 (Darwin 15 reuses them for pselect): moved to 447/448.
 Not compiled yet on CI when written: first build may need small fixes.
+
+## GPU (spoof)
+
+`drivers/xnu/gpu-spoof/`: faux IOAccelerator `IMGSGX543` (iPad2,1) avec un backend remplaçable
+(`goya_gpu=0|1|2` : null, CPU, Vivante). Squelette, non compilé. Un faux nom ne suffit pas à
+dessiner : les bibliothèques d'iOS 9 émettent du PowerVR ; il faut un backend qui les traite.
