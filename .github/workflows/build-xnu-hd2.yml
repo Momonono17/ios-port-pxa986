@@ -142,7 +142,10 @@ jobs:
         # The images are rebuilt here so test/ can never again hold a kernel
         # from an older build. A push made with GITHUB_TOKEN does not start
         # this or any other workflow, so there is no loop.
-        if: success()
+        # Only a release build may overwrite the release kernel and the images:
+        # a manual `debug` run would otherwise publish a kernel that talks to
+        # the serial port under the release name.
+        if: success() && (github.event_name == 'push' || inputs.config == 'release')
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi
@@ -154,11 +157,23 @@ jobs:
           python3 tools/goyadarwinboot.py \
             --kernel out/mach_kernel.release.pxa988 \
             --out test/boot-gdboot-sboot.img --load-addr 0x10008000
+          # The plain boot.img images carry the kernel too, and notes/ still
+          # names one of them as the image to flash: rebuild them from the same
+          # kernel so no tracked image can hide an older build again.
+          python3 tools/make_bootimg.py \
+            --kernel out/mach_kernel.release.pxa988 \
+            --out test/boot-xnu-pxa988.img --name xnu-pxa988 \
+            --cmdline "console=ttyS2,115200 rd=disk0s2 -v"
+          python3 tools/make_bootimg.py \
+            --kernel out/mach_kernel.release.pxa988 \
+            --out test/boot-xnu-pxa988-uboot.img --uboot --name xnu-pxa988 \
+            --cmdline "console=ttyS2,115200 rd=disk0s2 -v"
           ls -l out/mach_kernel.release.pxa988 test/boot-gdboot-uboot.img
           git config user.name "goya-bot"
           git config user.email "goya-bot@users.noreply.github.com"
           git add out/mach_kernel.release.pxa988 \
-                  test/boot-gdboot-uboot.img test/boot-gdboot-sboot.img
+                  test/boot-gdboot-uboot.img test/boot-gdboot-sboot.img \
+                  test/boot-xnu-pxa988.img test/boot-xnu-pxa988-uboot.img
           if git diff --cached --quiet; then echo "images unchanged"; exit 0; fi
           git commit -m "build: kernel and boot images from ${{ github.sha }}"
           git push || { git pull --rebase && git push; }

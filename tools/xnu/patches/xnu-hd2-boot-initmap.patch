@@ -1,5 +1,5 @@
 diff --git a/xnu/bsd/kern/kern_exec.c b/xnu/bsd/kern/kern_exec.c
-index f2553e7..8908ed8 100644
+index f2553e7..7098fb7 100644
 --- a/xnu/bsd/kern/kern_exec.c
 +++ b/xnu/bsd/kern/kern_exec.c
 @@ -3705,6 +3705,10 @@ struct execve_args	init_exec_args;
@@ -105,7 +105,7 @@ index f2553e7..8908ed8 100644
  
  	/*
  	 * Set up argument block for fake call to execve.
-@@ -3793,9 +3844,41 @@ load_init_program(proc_t p)
+@@ -3793,9 +3844,44 @@ load_init_program(proc_t p)
  #if defined(BOARD_CONFIG_QSD8250_LEO)
      printf("Leo boot: init execve returned errno=%d (kernel result only)\n", error);
  #endif
@@ -138,8 +138,11 @@ index f2553e7..8908ed8 100644
 +			kprintf("exectrace: init exec of %s failed, errno %d; "
 +				"parked (pxa_init_panic=1 to panic)\n",
 +				init_program_name, error);
-+			for (;;)
++			for (;;) {
++				assert_wait((event_t) (void *) init_program_name,
++					    THREAD_UNINT);
 +				(void) thread_block(THREAD_CONTINUE_NULL);
++			}
 +		}
 +#endif
  		panic("Process 1 exec of %s failed, errno %d",
