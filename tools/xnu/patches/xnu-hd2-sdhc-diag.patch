@@ -1,0 +1,27 @@
+diff --git a/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/IOS7GoyaSDHC.cpp b/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/IOS7GoyaSDHC.cpp
+index 25b77fe..ae90b47 100644
+--- a/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/IOS7GoyaSDHC.cpp
++++ b/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/IOS7GoyaSDHC.cpp
+@@ -145,6 +145,22 @@ bool IOS7GoyaSDHC::start(IOService *provider)
+     if (st != SD_OK) {
+         IOLog("GoyaSDHC: card init failed (%d, INTSTS %08x, PRESENT %08x)\n", st, host.LastIntSts,
+               SD_RD32(&host, SDHC_PRESENT));
++        /* Goya diagnostic (read-only): the driver assumes the firmware set the SDH1 clock and the card
++         * supplies; boot via U-Boot may leave them different. Dump what decides it. */
++        {
++            IOMemoryDescriptor *ad = IOMemoryDescriptor::withPhysicalAddress(0xD4282000U, PAGE_SIZE, kIODirectionIn);
++            IOMemoryMap *am = ad ? ad->map(kIOMapInhibitCache) : 0;
++            if (am) {
++                volatile uint32_t *ap = (volatile uint32_t *)am->getVirtualAddress();
++                IOLog("GoyaSDHC: APMU SDH0 %08x SDH1 %08x SDH2 %08x SDH3 %08x\n", ap[(0x800 + 0x54) / 4],
++                      ap[(0x800 + 0x58) / 4], ap[(0x800 + 0x5C) / 4], ap[(0x800 + 0x60) / 4]);
++                am->release();
++            } else IOLog("GoyaSDHC: APMU not mappable\n");
++            if (ad) ad->release();
++            IOLog("GoyaSDHC: HOSTCTL %02x PWR %02x CLK %04x CAPS %08x %08x INTEN %08x GPIO0 %08x\n",
++                  SD_RD8(&host, 0x28), SD_RD8(&host, 0x29), SD_RD16(&host, 0x2C), SD_RD32(&host, 0x40),
++                  SD_RD32(&host, 0x44), SD_RD32(&host, 0x34), gpioRegs ? gpioRegs[0] : 0);
++        }
+         return false;
+     }
+     if (PE_parse_boot_argn("goya_sd_rw", &rw, sizeof(rw)) && rw == 1) writable = true;
