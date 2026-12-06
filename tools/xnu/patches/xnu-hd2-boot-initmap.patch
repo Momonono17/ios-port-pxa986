@@ -1,5 +1,5 @@
 diff --git a/xnu/bsd/kern/kern_exec.c b/xnu/bsd/kern/kern_exec.c
-index f2553e7..fc246e6 100644
+index f2553e7..f3b4b1e 100644
 --- a/xnu/bsd/kern/kern_exec.c
 +++ b/xnu/bsd/kern/kern_exec.c
 @@ -3705,6 +3705,10 @@ struct execve_args	init_exec_args;
@@ -13,7 +13,7 @@ index f2553e7..fc246e6 100644
  void
  load_init_program(proc_t p)
  {
-@@ -3714,13 +3718,40 @@ load_init_program(proc_t p)
+@@ -3714,13 +3718,43 @@ load_init_program(proc_t p)
  	int			error;
  	int 		retval[2];
  
@@ -23,19 +23,22 @@ index f2553e7..fc246e6 100644
 +	 * init task's, but print what it is: a kernel map here is exactly what
 +	 * makes copyout() install a recovery on a kernel-map thread. If the two
 +	 * ever differ, move the thread over; swap_task_map() requires
-+	 * thread->task == task, hence the check.
++	 * thread->task == task, hence the check. struct thread and struct task are
++	 * both opaque in this file, so ask current_task(), current_map(),
++	 * thread_tid() and get_task_map() instead of reading the fields.
 +	 */
 +	kprintf("exectrace: init thread %llu map 0x%08x task map 0x%08x "
 +		"task 0x%08x\n",
-+		(unsigned long long) current_thread()->thread_id,
-+		(unsigned) (uintptr_t) current_thread()->map,
-+		(unsigned) (uintptr_t) p->task->map,
++		(unsigned long long) thread_tid(current_thread()),
++		(unsigned) (uintptr_t) current_map(),
++		(unsigned) (uintptr_t) get_task_map(p->task),
 +		(unsigned) (uintptr_t) p->task);
-+	if (current_thread()->task == p->task && p->task->map != VM_MAP_NULL &&
-+	    current_thread()->map != p->task->map) {
-+		(void) swap_task_map(p->task, current_thread(), p->task->map, TRUE);
++	if (current_task() == p->task && get_task_map(p->task) != VM_MAP_NULL &&
++	    current_map() != get_task_map(p->task)) {
++		(void) swap_task_map(p->task, current_thread(),
++		    get_task_map(p->task), TRUE);
 +		kprintf("exectrace: init thread moved to map 0x%08x\n",
-+			(unsigned) (uintptr_t) current_thread()->map);
++			(unsigned) (uintptr_t) current_map());
 +	}
 +#endif
 +
@@ -55,7 +58,7 @@ index f2553e7..fc246e6 100644
  	if (init_addr == 0)
  		init_addr++;
  
-@@ -3733,8 +3764,14 @@ load_init_program(proc_t p)
+@@ -3733,8 +3767,14 @@ load_init_program(proc_t p)
  #if BOARD_CONFIG_PXA988
  	kprintf("exectrace: copyout name\n");
  #endif
@@ -71,7 +74,7 @@ index f2553e7..fc246e6 100644
  
  	argv[argc++] = (uint32_t)init_addr;
  	init_addr += sizeof(init_program_name);
-@@ -3748,8 +3785,13 @@ load_init_program(proc_t p)
+@@ -3748,8 +3788,13 @@ load_init_program(proc_t p)
  	if (boothowto & RB_SINGLE) {
  		const char *init_args = "-s";
  
@@ -86,7 +89,7 @@ index f2553e7..fc246e6 100644
  
  		argv[argc++] = (uint32_t)init_addr;
  		init_addr += strlen(init_args);
-@@ -3767,8 +3809,14 @@ load_init_program(proc_t p)
+@@ -3767,8 +3812,14 @@ load_init_program(proc_t p)
  #if BOARD_CONFIG_PXA988
  	kprintf("exectrace: copyout argv\n");
  #endif
@@ -102,7 +105,7 @@ index f2553e7..fc246e6 100644
  
  	/*
  	 * Set up argument block for fake call to execve.
-@@ -3792,6 +3840,16 @@ load_init_program(proc_t p)
+@@ -3792,6 +3843,16 @@ load_init_program(proc_t p)
  	error = execve(p,&init_exec_args,retval);
  #if defined(BOARD_CONFIG_QSD8250_LEO)
      printf("Leo boot: init execve returned errno=%d (kernel result only)\n", error);
