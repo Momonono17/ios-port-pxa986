@@ -1,0 +1,31 @@
+diff --git a/xnu/osfmk/arm/trap.c b/xnu/osfmk/arm/trap.c
+index aef25a3..5df03f6 100644
+--- a/xnu/osfmk/arm/trap.c
++++ b/xnu/osfmk/arm/trap.c
+@@ -525,8 +525,24 @@ void sleh_abort(void *context, int reason)
+                              * If there's a recovery routine, use it.
+                              */
+                             if (thread->map == kernel_map)
+-                                panic
+-                                    ("Attempting to use a recovery routine on a kernel map thread");
++                                panic_context(0, (void *) arm_ctx,
++                                          "Attempting to use a recovery routine on a kernel map thread\n"
++                                          "Kernel data abort. (faulting address: 0x%08x, recover: 0x%08x)\n"
++                                          "  r0: 0x%08x  r1: 0x%08x  r2: 0x%08x  r3: 0x%08x\n"
++                                          "  r4: 0x%08x  r5: 0x%08x  r6: 0x%08x  r7: 0x%08x\n"
++                                          "  r8: 0x%08x  r9: 0x%08x r10: 0x%08x r11: 0x%08x\n"
++                                          " r12: 0x%08x  sp: 0x%08x  lr: 0x%08x  pc: 0x%08x\n"
++                                          "cpsr: 0x%08x fsr: 0x%08x far: 0x%08x\n",
++                                          dfar, (uint32_t) thread->recover,
++                                          arm_ctx->r[0], arm_ctx->r[1],
++                                          arm_ctx->r[2], arm_ctx->r[3],
++                                          arm_ctx->r[4], arm_ctx->r[5],
++                                          arm_ctx->r[6], arm_ctx->r[7],
++                                          arm_ctx->r[8], arm_ctx->r[9],
++                                          arm_ctx->r[10], arm_ctx->r[11],
++                                          arm_ctx->r[12], arm_ctx->sp,
++                                          arm_ctx->lr, arm_ctx->pc,
++                                          arm_ctx->cpsr, dfsr, dfar);
+ 
+                             if (!thread->map)
+                                 sleh_fatal_exception(arm_ctx,
