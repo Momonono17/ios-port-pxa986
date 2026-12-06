@@ -20,6 +20,7 @@ on:
       - "goyadarwinboot/**"
       - "tools/goyadarwinboot.py"
       - "tools/make_bootimg.py"
+      - "tools/userland/**"
       - ".github/workflows/goyadarwinboot.yml"
 
 jobs:
@@ -33,7 +34,7 @@ jobs:
         run: |
           sudo apt-get update
           # as/ld/objcopy for ARM only: the loader is pure assembly, no libc.
-          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi hfsutils
           arm-none-eabi-as --version | head -1
 
       - name: Build the loader alone
@@ -44,14 +45,24 @@ jobs:
           # entry point back out of the ELF instead of trusting the command line.
           arm-none-eabi-nm gdboot.elf | grep -E ' (_start|__gdboot_end|gdboot_entry)$'
 
+      - name: Build the root filesystem
+        run: |
+          # /sbin/launchd in an HFS volume: gdboot hands it to the kernel as
+          # /chosen/memory-map/RAMDisk, and rd=md0 makes it the root device.
+          bash tools/userland/mkrootfs.sh test/root.hfs
+
       - name: Build both boot images
         run: |
           mkdir -p test
           python3 tools/goyadarwinboot.py \
             --kernel out/mach_kernel.release.pxa988 \
+            --ramdisk test/root.hfs \
+            --cmdline "console=ttyS2,115200 rd=md0 -v" \
             --out test/boot-gdboot-uboot.img --load-addr 0x30000800
           python3 tools/goyadarwinboot.py \
             --kernel out/mach_kernel.release.pxa988 \
+            --ramdisk test/root.hfs \
+            --cmdline "console=ttyS2,115200 rd=md0 -v" \
             --out test/boot-gdboot-sboot.img --load-addr 0x10008000
 
       - name: Read the images back

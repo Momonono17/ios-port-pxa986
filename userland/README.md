@@ -1,5 +1,19 @@
 # Userland Darwin pour PXA986 (armv7)
 
+## La première userland Darwin (6 décembre 2026)
+
+`tools/userland/mkinit.py` fabrique `/sbin/launchd` : un Mach-O armv7 statique
+(ouvre `/dev/console`, écrit une ligne, boucle). `tools/userland/mkrootfs.sh`
+le copie dans une image HFS de 2 Mio (`test/root.hfs`). Le noyau monte cette
+image comme racine quand le chargeur la passe en ramdisk
+(`/chosen/memory-map/RAMDisk`, arg de boot `rd=md0`), puis
+`load_init_program()` exécute `/sbin/launchd`. Le workflow `build-xnu-hd2`
+reconstruit l'image et les deux `test/boot-gdboot-*.img` à chaque noyau vert.
+
+Elle ne fait qu'une chose : prouver que le noyau exécute du code utilisateur.
+Pas de libc, pas de dyld, pas de shell — c'est la première marche du niveau 2
+de `notes/userland-ios.md`.
+
 Objectif : du code qui **s'exécute et s'affiche** sur la tablette, en armv7,
 sans dépendre du kernelcache d'iOS 9 (ouvert, voir
 `notes/xnu-armv7-realite.md`).

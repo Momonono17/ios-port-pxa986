@@ -171,7 +171,10 @@ def check_kernel(data):
     return entry
 
 
-def build(kernel_path, out_path, load_addr, assembler=None, keep=None, devicetree=None, ramdisk=None):
+DEFAULT_CMDLINE = "console=ttyS2,115200 rd=disk0s2 -v"
+
+
+def build(kernel_path, out_path, load_addr, assembler=None, keep=None, devicetree=None, ramdisk=None, cmdline=None):
     with open(kernel_path, "rb") as f:
         kernel = f.read()
     entry = check_kernel(kernel)
@@ -238,7 +241,7 @@ def build(kernel_path, out_path, load_addr, assembler=None, keep=None, devicetre
     sys.path.insert(0, HERE)
     import make_bootimg
     img = make_bootimg.build(image, b"", b"",
-                             cmdline="console=ttyS2,115200 rd=disk0s2 -v",
+                             cmdline=cmdline or DEFAULT_CMDLINE,
                              name="gdboot",
                              kernel_addr=int(load_addr, 0))
     with open(out_path, "wb") as f:
@@ -266,6 +269,8 @@ def main(argv=None):
                     help="Apple-format device tree (.bin) to hand to the kernel, or a .dtsi "
                          "(compiled with tools/mkdevicetree.py). Default: devicetree/goyawifi.dtsi")
     ap.add_argument("--ramdisk", default=None, help="ramdisk.dmg to hand to the kernel (rd=md0)")
+    ap.add_argument("--cmdline", default=None,
+                    help="kernel command line (default: %s)" % DEFAULT_CMDLINE)
     ap.add_argument("--no-devicetree", action="store_true", help="boot without a device tree")
     ap.add_argument("--keep", default=None, help="directory for the intermediate files")
     args = ap.parse_args(argv)
@@ -282,7 +287,8 @@ def main(argv=None):
                 os.makedirs(os.path.dirname(binpath), exist_ok=True)
                 open(binpath, "wb").write(mkdevicetree.emit(root))
                 dt = binpath
-        build(args.kernel, args.out, args.load_addr, args.assembler, args.keep, dt, args.ramdisk)
+        build(args.kernel, args.out, args.load_addr, args.assembler, args.keep, dt,
+              args.ramdisk, args.cmdline)
     except SystemExit:
         raise
     return 0

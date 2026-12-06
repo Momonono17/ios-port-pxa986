@@ -148,15 +148,40 @@ jobs:
         if: success() && (github.event_name == 'push' || inputs.config == 'release')
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi
+          sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi hfsutils
           K="$HOME/ios-port/build/xnu/obj/${KCFG}_ARM_PXA988/mach_kernel"
           cp "$K" out/mach_kernel.release.pxa988
+          # The root volume with /sbin/launchd, then both images carry it as a
+          # ramdisk; rd=md0 is the root device (IOFindBSDRoot picks the memory
+          # disk the loader registers from /chosen/memory-map/RAMDisk).
+          bash tools/userland/mkrootfs.sh test/root.hfs
           python3 tools/goyadarwinboot.py \
             --kernel out/mach_kernel.release.pxa988 \
+            --ramdisk test/root.hfs \
+            --cmdline "console=ttyS2,115200 rd=md0 -v" \
             --out test/boot-gdboot-uboot.img --load-addr 0x30000800
           python3 tools/goyadarwinboot.py \
             --kernel out/mach_kernel.release.pxa988 \
+            --ramdisk test/root.hfs \
+            --cmdline "console=ttyS2,115200 rd=md0 -v" \
             --out test/boot-gdboot-sboot.img --load-addr 0x10008000
+          # Read the finished images back: the ramdisk bytes must be inside and
+          # the kernel command line must ask for md0, not the SD card.
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, "tools")
+          import make_bootimg
+          rd = open("test/root.hfs", "rb").read()
+          for path in ("test/boot-gdboot-uboot.img", "test/boot-gdboot-sboot.img"):
+              info = make_bootimg.parse(open(path, "rb").read())
+              payload = info["kernel"]
+              print(path, "cmdline %r" % info["cmdline"], "payload", len(payload))
+              if "rd=md0" not in info["cmdline"]:
+                  raise SystemExit("error: %s does not boot md0" % path)
+              if rd not in payload:
+                  raise SystemExit("error: %s does not contain the ramdisk" % path)
+          print("both images: ramdisk and rd=md0 present")
+          PY
           # test/boot-xnu-pxa988*.img are not rebuilt here: they hold the raw
           # Mach-O with no loader, so they cannot start on this tablet. Only
           # the goyadarwinboot images are flashable, and those are what the
@@ -165,7 +190,8 @@ jobs:
           git config user.name "goya-bot"
           git config user.email "goya-bot@users.noreply.github.com"
           git add out/mach_kernel.release.pxa988 \
-                  test/boot-gdboot-uboot.img test/boot-gdboot-sboot.img
+                  test/boot-gdboot-uboot.img test/boot-gdboot-sboot.img \
+                  userland/init/launchd test/root.hfs
           if git diff --cached --quiet; then echo "images unchanged"; exit 0; fi
           git commit -m "build: kernel and boot images from ${{ github.sha }}"
           git push || { git pull --rebase && git push; }
