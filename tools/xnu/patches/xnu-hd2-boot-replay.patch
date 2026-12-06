@@ -1,7 +1,8 @@
 diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
+index 8f30712..c82399b 100644
 --- a/xnu/pexpert/arm/pe_pxa988.c
 +++ b/xnu/pexpert/arm/pe_pxa988.c
-@@ -139,12 +139,31 @@
+@@ -139,11 +139,30 @@
  #define GOYALOG_CRASHED         2
  #define GOYALOG_SHUTDOWN        3
  #define GOYALOG_STOP_DARWIN_PANIC 0x44415257    /* "DARW" */
@@ -21,7 +22,7 @@ diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
      uint32_t Site, Count, ExcCode, ExcInfo;
  } goyalog_slot_t;
  
- typedef struct {
++typedef struct {
 +    uint32_t Magic;
 +    uint32_t Len;
 +    uint32_t Sum;
@@ -29,11 +30,10 @@ diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
 +    char Text[GOYALOG_LAST_TEXT];
 +} goyalog_last_t;
 +
-+typedef struct {
+ typedef struct {
      uint32_t Magic0, Magic1;
      uint32_t State;
-     uint32_t Boot;
-@@ -164,6 +183,7 @@
+@@ -164,6 +183,7 @@ extern const char *panicstr;            /* kern/debug.h, not visible to pexpert
  #define PXA988_PE_RESTART_CPU   1
  #define PXA988_PE_PANIC_RESTART 4
  extern void vcputc(int l, int u, int c);
@@ -41,7 +41,7 @@ diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
  
  uint64_t clock_decrementer = 0;
  
-@@ -182,6 +202,24 @@
+@@ -182,6 +202,24 @@ static volatile char *gPxaLogCrash;
  static char pxa_early_buf[16384];
  static uint32_t pxa_early_used;
  
@@ -66,7 +66,7 @@ diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
  static boolean_t clock_initialized = FALSE;
  static volatile boolean_t clock_had_irq = FALSE;
  static uint32_t clock_last_raw;
-@@ -210,6 +248,47 @@
+@@ -210,16 +248,60 @@ static uint32_t pxa_save_after;
  
  /* ---- RAM log --------------------------------------------------------------- */
  
@@ -114,7 +114,13 @@ diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
  static void pxa988_log_store(char c)
  {
      if (panicstr && gPxaLogCrash) {
-@@ -220,6 +299,7 @@
+-        if (gPxaLog->CrashUsed < GOYALOG_CRASH_MAX)
++        /* Stop before the last-line record at the end of the crash area: a
++         * dump longer than that would erase the record with its own text. */
++        if (gPxaLog->CrashUsed < GOYALOG_LAST_OFF)
+             gPxaLogCrash[gPxaLog->CrashUsed++] = c;
+         return;
+     }
      if (gPxaLogText) {
          if (gPxaLog->Used < GOYALOG_TEXT_MAX)
              gPxaLogText[gPxaLog->Used++] = c;
@@ -122,7 +128,7 @@ diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
          return;
      }
      if (pxa_early_used < sizeof(pxa_early_buf))
-@@ -237,7 +317,7 @@
+@@ -237,7 +319,7 @@ void pxa988_debug_putc(char c)
       * free-running counter, the same clock as mach_absolute_time. (Counting tick
       * interrupts instead ran slow: each tick is re-armed after its interrupt, so
       * interrupt latency stretched every "second".) */
@@ -131,7 +137,7 @@ diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
          char ts[16];
          uint64_t t = PXA988_get_timebase();
          uint32_t s = (uint32_t)(t / MMP_TIMER_HZ);
-@@ -265,15 +345,160 @@
+@@ -265,15 +347,160 @@ void pxa988_log_puts(const char *s)
          pxa988_debug_putc(*s++);
  }
  
@@ -197,7 +203,7 @@ diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
 +    kprintf("========================\n");
 +}
 +
-+/* Called just before execve: this kernel boot reached the init exec. */
++/* Called once execve() returned 0: the init image is mapped and entered. */
 +void pxa988_log_boot_done(void)
 +{
 +    volatile goyalog_last_t *rec;
@@ -253,8 +259,8 @@ diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
 +     * them before the reset below clears the log; the framebuffer console is
 +     * not up yet, so PE_init_SocSupport_stub() replays them after it is.
 +     *
-+     * A RUNNING log without BOOT_DONE did not reach load_init_program(): it
-+     * hung or was reset by the watchdog. Save its tail too, so the compact
++     * A RUNNING log without BOOT_DONE never got past the init exec (it stopped
++     * in load_init_program or inside execve): save its tail too, so the compact
 +     * replay can name the last line even when no panic was recorded.
 +     */
 +    if (h->Magic0 == GOYALOG_MAGIC0 && h->Magic1 == GOYALOG_MAGIC1 &&
@@ -293,7 +299,7 @@ diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
      /*
       * GoyaDarwinBoot.efi starts the log (State = RUNNING, its own lines). Keep
       * those and append. Otherwise start a new log with the next boot number.
-@@ -939,6 +1164,7 @@
+@@ -939,6 +1166,7 @@ void PE_init_SocSupport_stub(void)
  
      PXA988_uart_init();
      PXA988_framebuffer_init();

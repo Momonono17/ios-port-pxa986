@@ -1,7 +1,8 @@
 diff --git a/xnu/bsd/kern/kern_exec.c b/xnu/bsd/kern/kern_exec.c
+index f2553e7..fc246e6 100644
 --- a/xnu/bsd/kern/kern_exec.c
 +++ b/xnu/bsd/kern/kern_exec.c
-@@ -3705,6 +3705,10 @@
+@@ -3705,6 +3705,10 @@ struct execve_args	init_exec_args;
   *		for the first time.  This is done to ensure that bsd_init()
   *		has run to completion.
   */
@@ -12,30 +13,109 @@ diff --git a/xnu/bsd/kern/kern_exec.c b/xnu/bsd/kern/kern_exec.c
  void
  load_init_program(proc_t p)
  {
-@@ -3714,6 +3718,18 @@
+@@ -3714,13 +3718,40 @@ load_init_program(proc_t p)
  	int			error;
  	int 		retval[2];
  
 +#if BOARD_CONFIG_PXA988
 +	/*
-+	 * bsdinit_task() runs on the init thread. Put that thread on the init
-+	 * task's map before the first user copy: a stale kernel map here makes
-+	 * copyout() fault, execve() fail, and the panic below stop the boot.
-+	 * swap_task_map() requires thread->task == task, hence the check.
++	 * bsdinit_task() runs on the init thread. Its map should already be the
++	 * init task's, but print what it is: a kernel map here is exactly what
++	 * makes copyout() install a recovery on a kernel-map thread. If the two
++	 * ever differ, move the thread over; swap_task_map() requires
++	 * thread->task == task, hence the check.
 +	 */
++	kprintf("exectrace: init thread %llu map 0x%08x task map 0x%08x "
++		"task 0x%08x\n",
++		(unsigned long long) current_thread()->thread_id,
++		(unsigned) (uintptr_t) current_thread()->map,
++		(unsigned) (uintptr_t) p->task->map,
++		(unsigned) (uintptr_t) p->task);
 +	if (current_thread()->task == p->task && p->task->map != VM_MAP_NULL &&
-+	    current_thread()->map != p->task->map)
++	    current_thread()->map != p->task->map) {
 +		(void) swap_task_map(p->task, current_thread(), p->task->map, TRUE);
++		kprintf("exectrace: init thread moved to map 0x%08x\n",
++			(unsigned) (uintptr_t) current_thread()->map);
++	}
 +#endif
 +
  	/*
  	 * Copy out program name.
  	 */
-@@ -3788,6 +3804,7 @@
- #endif
+ 
+ 	init_addr = VM_MIN_ADDRESS;
+-	(void) vm_allocate(current_map(), &init_addr, PAGE_SIZE,
++	error = vm_allocate(current_map(), &init_addr, PAGE_SIZE,
+ 				VM_FLAGS_ANYWHERE);
++#if BOARD_CONFIG_PXA988
++	if (error)
++		kprintf("exectrace: vm_allocate failed %d (map 0x%08x)\n",
++			error, (unsigned) (uintptr_t) current_map());
++#endif
+ 	if (init_addr == 0)
+ 		init_addr++;
+ 
+@@ -3733,8 +3764,14 @@ load_init_program(proc_t p)
  #if BOARD_CONFIG_PXA988
- 	kprintf("exectrace: execve\n");
-+	pxa988_log_boot_done();
+ 	kprintf("exectrace: copyout name\n");
  #endif
+-	(void) copyout((caddr_t) init_program_name, CAST_USER_ADDR_T(init_addr),
++	error = copyout((caddr_t) init_program_name, CAST_USER_ADDR_T(init_addr),
+ 			(unsigned) sizeof(init_program_name)+1);
++#if BOARD_CONFIG_PXA988
++	if (error)
++		kprintf("exectrace: copyout name failed %d (addr 0x%08x map 0x%08x)\n",
++			error, (unsigned) init_addr,
++			(unsigned) (uintptr_t) current_map());
++#endif
+ 
+ 	argv[argc++] = (uint32_t)init_addr;
+ 	init_addr += sizeof(init_program_name);
+@@ -3748,8 +3785,13 @@ load_init_program(proc_t p)
+ 	if (boothowto & RB_SINGLE) {
+ 		const char *init_args = "-s";
+ 
+-		copyout(init_args, CAST_USER_ADDR_T(init_addr),
++		error = copyout(init_args, CAST_USER_ADDR_T(init_addr),
+ 			strlen(init_args));
++#if BOARD_CONFIG_PXA988
++		if (error)
++			kprintf("exectrace: copyout -s failed %d (addr 0x%08x)\n",
++				error, (unsigned) init_addr);
++#endif
+ 
+ 		argv[argc++] = (uint32_t)init_addr;
+ 		init_addr += strlen(init_args);
+@@ -3767,8 +3809,14 @@ load_init_program(proc_t p)
+ #if BOARD_CONFIG_PXA988
+ 	kprintf("exectrace: copyout argv\n");
+ #endif
+-	(void) copyout((caddr_t) argv, CAST_USER_ADDR_T(init_addr),
++	error = copyout((caddr_t) argv, CAST_USER_ADDR_T(init_addr),
+ 			(unsigned) sizeof(argv));
++#if BOARD_CONFIG_PXA988
++	if (error)
++		kprintf("exectrace: copyout argv failed %d (addr 0x%08x map 0x%08x)\n",
++			error, (unsigned) init_addr,
++			(unsigned) (uintptr_t) current_map());
++#endif
+ 
+ 	/*
+ 	 * Set up argument block for fake call to execve.
+@@ -3792,6 +3840,16 @@ load_init_program(proc_t p)
  	error = execve(p,&init_exec_args,retval);
  #if defined(BOARD_CONFIG_QSD8250_LEO)
+     printf("Leo boot: init execve returned errno=%d (kernel result only)\n", error);
++#endif
++#if BOARD_CONFIG_PXA988
++	/*
++	 * Only mark the boot as done once execve() has returned 0: at that point
++	 * the init image is mapped and the thread has moved to its map. Marking it
++	 * before the call hid a hang inside execve from the previous-boot replay.
++	 */
++	if (error == 0)
++		pxa988_log_boot_done();
++	kprintf("exectrace: execve returned %d\n", error);
+ #endif
+ 	if (error)
+ 		panic("Process 1 exec of %s failed, errno %d",
