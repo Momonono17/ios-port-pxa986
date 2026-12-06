@@ -25,6 +25,14 @@ on:
         description: "rebuild the host tools even if they look built"
         type: boolean
         default: false
+  # A push to the work branch used to leave the patches unbuilt until someone
+  # started the run by hand. Build them now, and build `release`: that is the
+  # kernel the tablet flashes. `debug` stays available from the form.
+  push:
+    branches: [pe/mmio-cortexa9]
+    paths:
+      - "tools/xnu/**"
+      - ".github/workflows/build-xnu-hd2.yml"
 
 jobs:
   kernel:
@@ -50,7 +58,7 @@ jobs:
           # exit code, and a build that failed would report success.
           set -o pipefail
           export FORCE_DEPS=${{ inputs.force_deps && '1' || '0' }}
-          bash tools/xnu/build-all.sh ${{ inputs.config }} 2>&1 | tee /tmp/build-all.log
+          bash tools/xnu/build-all.sh ${{ inputs.config || 'release' }} 2>&1 | tee /tmp/build-all.log
 
       - name: What came out
         if: always()
@@ -58,8 +66,8 @@ jobs:
           # Uppercase, because that is how the build names its object directory:
           # release becomes RELEASE_ARM_PXA988. A lowercase path in the upload step
           # silently matched nothing and uploaded only the log.
-          echo "KCFG=$(echo "${{ inputs.config }}" | tr 'a-z' 'A-Z')" >> "$GITHUB_ENV"
-          K="$HOME/ios-port/build/xnu/obj/$(echo "${{ inputs.config }}" | tr 'a-z' 'A-Z')_ARM_PXA988/mach_kernel"
+          echo "KCFG=$(echo "${{ inputs.config || 'release' }}" | tr 'a-z' 'A-Z')" >> "$GITHUB_ENV"
+          K="$HOME/ios-port/build/xnu/obj/$(echo "${{ inputs.config || 'release' }}" | tr 'a-z' 'A-Z')_ARM_PXA988/mach_kernel"
           if [ -f "$K" ]; then
             ls -l "$K"
             file "$K" || true
@@ -77,7 +85,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xnu-pxa988-${{ inputs.config }}-${{ github.run_number }}
+          name: xnu-pxa988-${{ inputs.config || 'release' }}-${{ github.run_number }}
           # The log goes with it every time: a failed run's last lines are the
           # only way to see what stopped, and the runner is gone afterwards.
           path: |
