@@ -36,6 +36,11 @@ struct segment_command {
     u32 vmaddr, vmsize, fileoff, filesize, maxprot, initprot, nsects, flags;
 };
 
+/* Patched into the image by tools/goyadarwinboot.py: the device tree (Apple format,
+ * appended right after the kernel file, padded to 4) and the kernel file size. */
+extern volatile u32 gdboot_dt_size;
+extern volatile u32 gdboot_kernel_size;
+
 static void zero(volatile u8 *p, u32 n) { while (n--) *p++ = 0; }
 static void copy(volatile u8 *d, const u8 *s, u32 n) { while (n--) *d++ = *s++; }
 
@@ -95,8 +100,9 @@ u32 gdload(const u8 *kernel, u32 size, u32 entry_virt, u32 *entry_phys)
     stage(1, GREEN);                                   /* Mach-O understood */
 
     u32 pos  = (PHYS_BASE + (hi - VIRT_BASE) + 0xFFFu) & ~0xFFFu;
-    u32 tree = pos;                                    /* no device tree yet */
-    u32 argsp = (tree + 1023u) & ~1023u;
+    u32 tree = pos;
+    u32 dtsize = gdboot_dt_size;
+    u32 argsp = (tree + dtsize + 1023u) & ~1023u;
     u32 top  = (argsp + (u32)sizeof(struct boot_args) + MB - 1) & ~(MB - 1);
 
     stage(2, GREEN);                                   /* layout computed, memory not touched yet */
@@ -130,6 +136,10 @@ u32 gdload(const u8 *kernel, u32 size, u32 entry_virt, u32 *entry_phys)
         }
         lc += sc->cmdsize;
     }
+    if (dtsize) {                                      /* device tree follows the kernel file */
+        const u8 *dt = kernel + ((gdboot_kernel_size + 3u) & ~3u);
+        copy((volatile u8 *)tree, dt, dtsize);
+    }
     stage(6, GREEN);                                   /* segments copied */
 
     struct boot_args *a = (struct boot_args *)argsp;
@@ -139,7 +149,8 @@ u32 gdload(const u8 *kernel, u32 size, u32 entry_virt, u32 *entry_phys)
     a->Video.v_baseAddr = FB_BASE; a->Video.v_display = 1;
     a->Video.v_rowBytes = 4096; a->Video.v_width = 1024; a->Video.v_height = 600; a->Video.v_depth = 32;
     a->machineType = 0;
-    a->deviceTreeP = 0; a->deviceTreeLength = 0;       /* TODO: Apple-format device tree */
+    a->deviceTreeP = dtsize ? tree - PHYS_BASE + VIRT_BASE : 0;   /* virtual, like the EFI loader */
+    a->deviceTreeLength = dtsize;
     for (i = 0; i < sizeof(line); i++) a->CommandLine[i] = line[i];
     stage(7, BLUE);                                    /* about to enter the kernel */
 

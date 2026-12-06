@@ -32,3 +32,6 @@ for a,v in fbw.items():
     o=(a-0x17000000)//4; y,x=divmod(o,1024)
     if 40<=y<56 and v==0x0000FF00: bars.add(x//40)
 print("bars",sorted(bars))
+import struct as st
+t=0x20733000
+print("tree hdr",st.unpack('<II',bytes(mu.mem_read(t,8))), bytes(mu.mem_read(t+8,32)).rstrip(b'\0'))

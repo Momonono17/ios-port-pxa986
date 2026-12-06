@@ -171,7 +171,7 @@ def check_kernel(data):
     return entry
 
 
-def build(kernel_path, out_path, load_addr, assembler=None, keep=None):
+def build(kernel_path, out_path, load_addr, assembler=None, keep=None, devicetree=None):
     with open(kernel_path, "rb") as f:
         kernel = f.read()
     entry = check_kernel(kernel)
@@ -213,7 +213,18 @@ def build(kernel_path, out_path, load_addr, assembler=None, keep=None):
         raise SystemExit("error: the offset word reads back as %d, not %d"
                          % (written, payload_off))
 
-    image = blob + kernel
+    # Device tree (Apple format) right after the kernel file, padded to 4. The loader
+    # finds it from two words patched into the blob: kernel file size and tree size.
+    dt = b""
+    if devicetree:
+        with open(devicetree, "rb") as f:
+            dt = f.read()
+    for sym, val in (("gdboot_kernel_size", len(kernel)), ("gdboot_dt_size", len(dt))):
+        o = syms[sym] - syms["_start"]
+        blob = blob[:o] + struct.pack("<I", val) + blob[o + 4:]
+        if struct.unpack("<I", blob[o:o + 4])[0] != val:
+            raise SystemExit("error: %s did not read back" % sym)
+    image = blob + kernel + b"\0" * (-len(kernel) % 4) + dt
     with open(os.path.join(workdir, "gdboot-payload.bin"), "wb") as f:
         f.write(image)
 
@@ -246,11 +257,26 @@ def main(argv=None):
                          "S-Boot: 0x10008000)")
     ap.add_argument("--as", dest="assembler", default=None,
                     help="ARM assembler to use (default: arm-none-eabi-as if found)")
+    ap.add_argument("--devicetree", default=None,
+                    help="Apple-format device tree (.bin) to hand to the kernel, or a .dtsi "
+                         "(compiled with tools/mkdevicetree.py). Default: devicetree/goyawifi.dtsi")
+    ap.add_argument("--no-devicetree", action="store_true", help="boot without a device tree")
     ap.add_argument("--keep", default=None, help="directory for the intermediate files")
     args = ap.parse_args(argv)
 
     try:
-        build(args.kernel, args.out, args.load_addr, args.assembler, args.keep)
+        dt = None
+        if not args.no_devicetree:
+            dt = args.devicetree or os.path.join(os.path.dirname(HERE), "devicetree", "goyawifi.dtsi")
+            if dt.endswith(".dtsi"):
+                sys.path.insert(0, HERE)
+                import mkdevicetree
+                root = mkdevicetree.with_chosen(mkdevicetree.parse(mkdevicetree.tokenize(open(dt).read())))
+                binpath = os.path.join(args.keep or os.path.dirname(os.path.abspath(args.out)) or ".", "DeviceTree.bin")
+                os.makedirs(os.path.dirname(binpath), exist_ok=True)
+                open(binpath, "wb").write(mkdevicetree.emit(root))
+                dt = binpath
+        build(args.kernel, args.out, args.load_addr, args.assembler, args.keep, dt)
     except SystemExit:
         raise
     return 0

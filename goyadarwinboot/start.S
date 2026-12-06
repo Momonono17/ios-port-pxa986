@@ -123,6 +123,12 @@ gdboot_kernel_entry:
     .word   0
 gdboot_entry_phys:
     .word   0
+    .globl  gdboot_dt_size
+    .globl  gdboot_kernel_size
+gdboot_dt_size:
+    .word   0
+gdboot_kernel_size:
+    .word   0
 gdboot_status:
     .word   0                  /* 0 = nothing done, 1 = ok, 2 = bad magic, ... */
 
