@@ -1,0 +1,41 @@
+diff --git a/xnu/bsd/kern/kern_exec.c b/xnu/bsd/kern/kern_exec.c
+--- a/xnu/bsd/kern/kern_exec.c
++++ b/xnu/bsd/kern/kern_exec.c
+@@ -3705,6 +3705,10 @@
+  *		for the first time.  This is done to ensure that bsd_init()
+  *		has run to completion.
+  */
++#if BOARD_CONFIG_PXA988
++extern void pxa988_log_boot_done(void);
++#endif
++
+ void
+ load_init_program(proc_t p)
+ {
+@@ -3714,6 +3718,18 @@
+ 	int			error;
+ 	int 		retval[2];
+ 
++#if BOARD_CONFIG_PXA988
++	/*
++	 * bsdinit_task() runs on the init thread. Put that thread on the init
++	 * task's map before the first user copy: a stale kernel map here makes
++	 * copyout() fault, execve() fail, and the panic below stop the boot.
++	 * swap_task_map() requires thread->task == task, hence the check.
++	 */
++	if (current_thread()->task == p->task && p->task->map != VM_MAP_NULL &&
++	    current_thread()->map != p->task->map)
++		(void) swap_task_map(p->task, current_thread(), p->task->map, TRUE);
++#endif
++
+ 	/*
+ 	 * Copy out program name.
+ 	 */
+@@ -3788,6 +3804,7 @@
+ #endif
+ #if BOARD_CONFIG_PXA988
+ 	kprintf("exectrace: execve\n");
++	pxa988_log_boot_done();
+ #endif
+ 	error = execve(p,&init_exec_args,retval);
+ #if defined(BOARD_CONFIG_QSD8250_LEO)

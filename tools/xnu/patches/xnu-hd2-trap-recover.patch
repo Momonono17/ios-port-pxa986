@@ -1,0 +1,136 @@
+diff --git a/xnu/osfmk/arm/trap.c b/xnu/osfmk/arm/trap.c
+--- a/xnu/osfmk/arm/trap.c
++++ b/xnu/osfmk/arm/trap.c
+@@ -117,6 +117,50 @@
+ #define PXA_PRINT_DYLD_ERROR(t) do { } while (0)
+ #endif
+ 
++#if BOARD_CONFIG_PXA988
++/*
++ * A kernel-map thread recovering from copyin/copyout: pc and lr are inside the
++ * copy routine, so walk a bounded part of the interrupted kernel stack and print
++ * the words that fall in the kernel image. The saved return addresses are among
++ * them, and they name the caller the trap context has lost.
++ *
++ * Stay below thread->machine.iss, the saved state reserved at the top of the
++ * mapped stack: it holds thread_continue, which is not a caller, and the page
++ * above it is a guard page that faults when read. The boot thread has no iss;
++ * skip it rather than guess where its static stack ends.
++ */
++static void
++pxa_print_kernel_stack(thread_t thread, uint32_t sp, uint32_t pc, uint32_t lr)
++{
++    const uint32_t text_lo = 0x80001000U;   /* kernel link address */
++    const uint32_t text_hi = 0x80a00000U;   /* 10 MB; the image is smaller */
++    vm_offset_t stack_base, stack_top;
++    uint32_t *p;
++    int words, i, shown = 0;
++
++    if (!thread || !thread->kernel_stack || (sp & 3U))
++        return;
++    stack_base = thread->kernel_stack;
++    stack_top = (vm_offset_t) thread->machine.iss;
++    if (stack_top < stack_base + sizeof(arm_saved_state_t) ||
++        stack_top > stack_base + kernel_stack_size)
++        return;
++    if (sp < stack_base || sp >= stack_top)
++        return;
++    words = (int) ((stack_top - sp) / sizeof(uint32_t));
++    p = (uint32_t *) sp;
++    printf("  stack:");
++    for (i = 0; i < 32 && i < words && shown < 8; i++) {
++        uint32_t v = p[i];
++        if (v >= text_lo && v < text_hi && v != pc && v != lr) {
++            printf(" %08x", v);
++            shown++;
++        }
++    }
++    printf("\n");
++}
++#endif
++
+ /* IOS7LEO_DYLD_BEGIN */
+ #if defined(BOARD_CONFIG_QSD8250_LEO)
+ 
+@@ -523,34 +567,60 @@
+                         } else {
+                             /*
+                              * If there's a recovery routine, use it.
++                             *
++                             * A kernel thread can legitimately get here. copyin() and
++                             * copyout() set thread->recover before touching a user
++                             * address, and a kernel thread's map is kernel_map: neither
++                             * vm_fault() above can resolve the user address, so the
++                             * recovery point is the only way back. The point returns
++                             * EFAULT to the caller, which is what a bad user pointer
++                             * is supposed to produce.
++                             *
++                             * xnu-hd2 panics here ("Attempting to use a recovery
++                             * routine on a kernel map thread"). xnu-4570's armv7
++                             * handler (iOS 10, osfmk/arm/trap.c) does not: it resumes
++                             * at the recovery point whatever the thread's map is. Do
++                             * the same, and name the thread the first few times so the
++                             * caller of the failed copy can be found.
++                             *
++                             * Take the recovery point and clear it before printing:
++                             * if the console path faults, the nested abort must not
++                             * jump back into this copy's unwinding code.
+                              */
+-                            if (thread->map == kernel_map)
+-                                panic_context(0, (void *) arm_ctx,
+-                                          "Attempting to use a recovery routine on a kernel map thread\n"
+-                                          "Kernel data abort. (faulting address: 0x%08x, recover: 0x%08x)\n"
+-                                          "  r0: 0x%08x  r1: 0x%08x  r2: 0x%08x  r3: 0x%08x\n"
+-                                          "  r4: 0x%08x  r5: 0x%08x  r6: 0x%08x  r7: 0x%08x\n"
+-                                          "  r8: 0x%08x  r9: 0x%08x r10: 0x%08x r11: 0x%08x\n"
+-                                          " r12: 0x%08x  sp: 0x%08x  lr: 0x%08x  pc: 0x%08x\n"
+-                                          "cpsr: 0x%08x fsr: 0x%08x far: 0x%08x\n",
+-                                          dfar, (uint32_t) thread->recover,
+-                                          arm_ctx->r[0], arm_ctx->r[1],
+-                                          arm_ctx->r[2], arm_ctx->r[3],
+-                                          arm_ctx->r[4], arm_ctx->r[5],
+-                                          arm_ctx->r[6], arm_ctx->r[7],
+-                                          arm_ctx->r[8], arm_ctx->r[9],
+-                                          arm_ctx->r[10], arm_ctx->r[11],
+-                                          arm_ctx->r[12], arm_ctx->sp,
+-                                          arm_ctx->lr, arm_ctx->pc,
+-                                          arm_ctx->cpsr, dfsr, dfar);
++                            vm_offset_t recover = thread->recover;
++                            thread->recover = NULL;
++
++                            if (thread->map == kernel_map) {
++                                static uint32_t pxa_kernel_map_recoveries;
++                                if (pxa_kernel_map_recoveries < 8) {
++                                    const char *name = "kernel_task";
++                                    if (thread->task && thread->task->bsd_info)
++                                        name = proc_name_address(thread->task->bsd_info);
++                                    printf("sleh_abort: kernel-map recovery %p tid %llu (%s) "
++                                           "cont %p pc 0x%08x lr 0x%08x far 0x%08x "
++                                           "recover 0x%08x r0 0x%08x r1 0x%08x r2 0x%08x "
++                                           "r3 0x%08x sp 0x%08x\n",
++                                           (void *) thread,
++                                           (unsigned long long) thread->thread_id, name,
++                                           (void *) thread->continuation,
++                                           arm_ctx->pc, arm_ctx->lr, dfar,
++                                           (uint32_t) recover,
++                                           arm_ctx->r[0], arm_ctx->r[1],
++                                           arm_ctx->r[2], arm_ctx->r[3], arm_ctx->sp);
++#if BOARD_CONFIG_PXA988
++                                    pxa_print_kernel_stack(thread, arm_ctx->sp,
++                                                           arm_ctx->pc, arm_ctx->lr);
++#endif
++                                }
++                                pxa_kernel_map_recoveries++;
++                            }
+ 
+                             if (!thread->map)
+                                 sleh_fatal_exception(arm_ctx,
+                                                      "Current thread has no thread map, what?");
+ 
+-                            arm_ctx->pc = thread->recover;
++                            arm_ctx->pc = recover;
+                             arm_ctx->cpsr &= ~(1 << 5);
+-                            thread->recover = NULL;
+                             return;
+                         }
+                     }

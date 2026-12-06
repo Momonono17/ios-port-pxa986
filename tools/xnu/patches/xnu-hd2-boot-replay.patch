@@ -1,0 +1,303 @@
+diff --git a/xnu/pexpert/arm/pe_pxa988.c b/xnu/pexpert/arm/pe_pxa988.c
+--- a/xnu/pexpert/arm/pe_pxa988.c
++++ b/xnu/pexpert/arm/pe_pxa988.c
+@@ -139,12 +139,31 @@
+ #define GOYALOG_CRASHED         2
+ #define GOYALOG_SHUTDOWN        3
+ #define GOYALOG_STOP_DARWIN_PANIC 0x44415257    /* "DARW" */
++/*
++ * Last completed text line, kept at the end of the crash area so it survives
++ * a loader that rewrites the text area on the next boot. This is the only
++ * trace of a hang that left no panic dump; its Done field also records that
++ * the kernel reached execve, so a completed boot is not replayed.
++ */
++#define GOYALOG_LAST_MAGIC      0x5453414C      /* "LAST" */
++#define GOYALOG_LAST_TEXT       96
++#define GOYALOG_LAST_SEED       0x4C415354
++#define GOYALOG_LAST_OFF        (GOYALOG_CRASH_MAX - 0x100)
++#define GOYALOG_BOOT_DONE       0x454E4F44      /* "DONE" */
+ 
+ typedef struct {
+     uint32_t Site, Count, ExcCode, ExcInfo;
+ } goyalog_slot_t;
+ 
+ typedef struct {
++    uint32_t Magic;
++    uint32_t Len;
++    uint32_t Sum;
++    uint32_t Done;
++    char Text[GOYALOG_LAST_TEXT];
++} goyalog_last_t;
++
++typedef struct {
+     uint32_t Magic0, Magic1;
+     uint32_t State;
+     uint32_t Boot;
+@@ -164,6 +183,7 @@
+ #define PXA988_PE_RESTART_CPU   1
+ #define PXA988_PE_PANIC_RESTART 4
+ extern void vcputc(int l, int u, int c);
++void pxa988_log_boot_done(void);
+ 
+ uint64_t clock_decrementer = 0;
+ 
+@@ -182,6 +202,24 @@
+ static char pxa_early_buf[16384];
+ static uint32_t pxa_early_used;
+ 
++/*
++ * The previous boot's last text and panic dump. The RAM log survives the
++ * watchdog reset, but pxa988_log_init() resets it before the console exists;
++ * copy them out first and replay them once the framebuffer is up.
++ */
++#define PXA_PREV_TEXT_MAX   2048
++#define PXA_PREV_CRASH_MAX  1536
++static char pxa_prev_text[PXA_PREV_TEXT_MAX + 1];
++static char pxa_prev_crash[PXA_PREV_CRASH_MAX + 1];
++static uint32_t pxa_prev_text_len;
++static uint32_t pxa_prev_crash_len;
++static uint32_t pxa_prev_stop;
++static boolean_t pxa_prev_valid;
++static char pxa_prev_last[GOYALOG_LAST_TEXT + 1];
++static uint32_t pxa_prev_last_len;
++static char pxa_line[GOYALOG_LAST_TEXT];
++static uint32_t pxa_line_len;
++
+ static boolean_t clock_initialized = FALSE;
+ static volatile boolean_t clock_had_irq = FALSE;
+ static uint32_t clock_last_raw;
+@@ -210,6 +248,47 @@
+ 
+ /* ---- RAM log --------------------------------------------------------------- */
+ 
++static uint32_t pxa988_last_sum(uint32_t len, const char *text)
++{
++    uint32_t i, sum = GOYALOG_LAST_SEED ^ len;
++
++    for (i = 0; i < len; i++)
++        sum = (sum << 5) ^ (sum >> 27) ^ (uint32_t)(unsigned char)text[i];
++    return sum;
++}
++
++static void pxa988_log_last_line(char c)
++{
++    volatile goyalog_last_t *rec;
++    uint32_t i;
++
++    if (!gPxaLog)
++        return;
++    rec = (volatile goyalog_last_t *)((volatile char *) gPxaLog +
++                                      GOYALOG_CRASH_OFF + GOYALOG_LAST_OFF);
++    if (c == '\n') {
++        if (!pxa_line_len)
++            return;
++        rec->Magic = 0;
++        for (i = 0; i < pxa_line_len; i++)
++            rec->Text[i] = pxa_line[i];
++        rec->Len = pxa_line_len;
++        rec->Sum = pxa988_last_sum(pxa_line_len, pxa_line);
++        rec->Magic = GOYALOG_LAST_MAGIC;
++        pxa_line_len = 0;
++        return;
++    }
++    if (c == '\r')
++        return;
++    if (pxa_line_len < sizeof(pxa_line)) {
++        pxa_line[pxa_line_len++] = c;
++    } else {
++        for (i = 1; i < sizeof(pxa_line); i++)
++            pxa_line[i - 1] = pxa_line[i];
++        pxa_line[sizeof(pxa_line) - 1] = c;
++    }
++}
++
+ static void pxa988_log_store(char c)
+ {
+     if (panicstr && gPxaLogCrash) {
+@@ -220,6 +299,7 @@
+     if (gPxaLogText) {
+         if (gPxaLog->Used < GOYALOG_TEXT_MAX)
+             gPxaLogText[gPxaLog->Used++] = c;
++        pxa988_log_last_line(c);
+         return;
+     }
+     if (pxa_early_used < sizeof(pxa_early_buf))
+@@ -237,7 +317,7 @@
+      * free-running counter, the same clock as mach_absolute_time. (Counting tick
+      * interrupts instead ran slow: each tick is re-armed after its interrupt, so
+      * interrupt latency stretched every "second".) */
+-    if (at_line_start && gPxaLog && clock_initialized && !panicstr) {
++    if (c != '\n' && at_line_start && gPxaLog && clock_initialized && !panicstr) {
+         char ts[16];
+         uint64_t t = PXA988_get_timebase();
+         uint32_t s = (uint32_t)(t / MMP_TIMER_HZ);
+@@ -265,15 +345,160 @@
+         pxa988_debug_putc(*s++);
+ }
+ 
++/* Replay what pxa988_log_init() saved, now that the screen can show it. */
++static void pxa988_replay_prev_log(void)
++{
++    char line[161];
++    uint32_t i, n, start;
++    int full = 0;
++
++    if (!pxa_prev_valid)
++        return;
++    pxa_prev_valid = FALSE;
++
++    /* pxa_replay_full=1 prints the whole saved text; the default is 3 lines. */
++    (void) PE_parse_boot_argn("pxa_replay_full", &full, sizeof(full));
++    if (full) {
++        kprintf("===== previous boot stopped (code 0x%08x) =====\n", pxa_prev_stop);
++        if (pxa_prev_text_len)
++            kprintf("--- last boot text ---\n%s\n", pxa_prev_text);
++        if (pxa_prev_crash_len)
++            kprintf("--- panic text ---\n%s\n", pxa_prev_crash);
++        return;
++    }
++
++    /* First non-empty line of the panic dump: that is the reason. */
++    i = 0;
++    while (i < pxa_prev_crash_len &&
++           (pxa_prev_crash[i] == '\n' || pxa_prev_crash[i] == '\r'))
++        i++;
++    n = 0;
++    while (i < pxa_prev_crash_len && pxa_prev_crash[i] != '\n' &&
++           n < sizeof(line) - 1)
++        line[n++] = pxa_prev_crash[i++];
++    line[n] = 0;
++
++    kprintf("===== previous boot =====\n");
++    kprintf("PREV-CODE: 0x%08x\n", pxa_prev_stop);
++    if (n)
++        kprintf("PREV-PANIC: %s\n", line);
++    else
++        kprintf("PREV-PANIC: (none, no crash text)\n");
++
++    /* Last completed line: the crash-area record survives the loader. */
++    if (pxa_prev_last_len) {
++        kprintf("PREV-LAST: %s\n", pxa_prev_last);
++    } else {
++        start = pxa_prev_text_len;
++        while (start > 0 &&
++               (pxa_prev_text[start - 1] == '\n' || pxa_prev_text[start - 1] == '\r'))
++            start--;
++        i = start;
++        while (i > 0 && pxa_prev_text[i - 1] != '\n')
++            i--;
++        if (start - i > sizeof(line) - 1)
++            i = start - (sizeof(line) - 1);
++        for (n = 0; i + n < start; n++)
++            line[n] = pxa_prev_text[i + n];
++        line[n] = 0;
++        if (n)
++            kprintf("PREV-LAST: %s\n", line);
++    }
++    kprintf("========================\n");
++}
++
++/* Called just before execve: this kernel boot reached the init exec. */
++void pxa988_log_boot_done(void)
++{
++    volatile goyalog_last_t *rec;
++
++    if (!gPxaLog)
++        return;
++    rec = (volatile goyalog_last_t *)((volatile char *) gPxaLog +
++                                      GOYALOG_CRASH_OFF + GOYALOG_LAST_OFF);
++    if (rec->Magic == GOYALOG_LAST_MAGIC &&
++        rec->Len <= GOYALOG_LAST_TEXT &&
++        rec->Sum == pxa988_last_sum(rec->Len, (const char *)rec->Text)) {
++        rec->Done = GOYALOG_BOOT_DONE;
++    } else {
++        rec->Magic = 0;
++        rec->Len = 0;
++        rec->Sum = pxa988_last_sum(0, "");
++        rec->Done = GOYALOG_BOOT_DONE;
++        rec->Magic = GOYALOG_LAST_MAGIC;
++    }
++}
++
+ static void pxa988_log_init(void)
+ {
+     volatile goyalog_hdr_t *h;
+-    uint32_t i;
++    uint32_t i, prev_done = 0;
+ 
+     h = (volatile goyalog_hdr_t *) ml_io_map(GOYALOG_PHYS, GOYALOG_SIZE);
+     if (!h)
+         return;
+ 
++    if (h->Magic0 == GOYALOG_MAGIC0 && h->Magic1 == GOYALOG_MAGIC1) {
++        volatile goyalog_last_t *rec =
++            (volatile goyalog_last_t *)((volatile char *) h +
++                                        GOYALOG_CRASH_OFF + GOYALOG_LAST_OFF);
++
++        pxa_prev_last_len = 0;
++        if (rec->Magic == GOYALOG_LAST_MAGIC && rec->Len <= GOYALOG_LAST_TEXT &&
++            rec->Sum == pxa988_last_sum(rec->Len, (const char *)rec->Text)) {
++            for (i = 0; i < rec->Len; i++)
++                pxa_prev_last[i] = rec->Text[i];
++            pxa_prev_last[i] = 0;
++            pxa_prev_last_len = rec->Len;
++            if (rec->Done == GOYALOG_BOOT_DONE)
++                prev_done = GOYALOG_BOOT_DONE;
++        }
++        rec->Done = 0;
++        rec->Magic = 0;
++    }
++
++    /*
++     * A previous boot that panicked left its text and panic dump here. Save
++     * them before the reset below clears the log; the framebuffer console is
++     * not up yet, so PE_init_SocSupport_stub() replays them after it is.
++     *
++     * A RUNNING log without BOOT_DONE did not reach load_init_program(): it
++     * hung or was reset by the watchdog. Save its tail too, so the compact
++     * replay can name the last line even when no panic was recorded.
++     */
++    if (h->Magic0 == GOYALOG_MAGIC0 && h->Magic1 == GOYALOG_MAGIC1 &&
++        (h->State == GOYALOG_CRASHED ||
++         (h->State == GOYALOG_RUNNING &&
++          (h->CrashUsed > 0 || h->StopCode == GOYALOG_STOP_DARWIN_PANIC ||
++           prev_done != GOYALOG_BOOT_DONE)))) {
++        uint32_t used = h->Used, crash = h->CrashUsed, i;
++
++        if (used > GOYALOG_TEXT_MAX)
++            used = GOYALOG_TEXT_MAX;
++        if (crash > GOYALOG_CRASH_MAX)
++            crash = GOYALOG_CRASH_MAX;
++        pxa_prev_text_len = (used > PXA_PREV_TEXT_MAX) ? PXA_PREV_TEXT_MAX : used;
++        for (i = 0; i < pxa_prev_text_len; i++)
++            pxa_prev_text[i] = *((volatile char *) h + GOYALOG_TEXT_OFF +
++                                (used - pxa_prev_text_len) + i);
++        pxa_prev_text[pxa_prev_text_len] = 0;
++        pxa_prev_crash_len = (crash > PXA_PREV_CRASH_MAX) ? PXA_PREV_CRASH_MAX : crash;
++        for (i = 0; i < pxa_prev_crash_len; i++)
++            pxa_prev_crash[i] = *((volatile char *) h + GOYALOG_CRASH_OFF + i);
++        pxa_prev_crash[pxa_prev_crash_len] = 0;
++        pxa_prev_stop = h->StopCode;
++        pxa_prev_valid = TRUE;
++        /*
++         * A loader-started RUNNING log keeps its text and is appended to
++         * below; drop the crash marker so the same dump is not replayed on
++         * every following boot.
++         */
++        if (h->State == GOYALOG_RUNNING) {
++            h->CrashUsed = 0;
++            h->StopCode = 0;
++        }
++    }
++
+     /*
+      * GoyaDarwinBoot.efi starts the log (State = RUNNING, its own lines). Keep
+      * those and append. Otherwise start a new log with the next boot number.
+@@ -939,6 +1164,7 @@
+ 
+     PXA988_uart_init();
+     PXA988_framebuffer_init();
++    pxa988_replay_prev_log();
+ }
+ 
+ #endif /* BOARD_CONFIG_PXA988 */

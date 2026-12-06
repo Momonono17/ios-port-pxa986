@@ -43,11 +43,40 @@ if [ ! -d xnu-hd2 ]; then
   git -C xnu-hd2 apply --ignore-whitespace "$HERE/patches/xnu-hd2-pxa988.patch"
 fi
 # Patches added after the first clone: apply them to an existing tree too (skipped if already applied).
-for pf in xnu-hd2-darwin15-syscalls xnu-hd2-bsd-init-trace xnu-hd2-darwin15-munge xnu-hd2-darwin15-numsysent xnu-hd2-trap-diag; do
+for pf in xnu-hd2-darwin15-syscalls xnu-hd2-bsd-init-trace xnu-hd2-darwin15-munge xnu-hd2-darwin15-numsysent xnu-hd2-trap-diag xnu-hd2-trap-recover xnu-hd2-trap-guards xnu-hd2-boot-replay xnu-hd2-boot-initmap; do
   if git -C xnu-hd2 apply --ignore-whitespace --check "$HERE/patches/$pf.patch" 2>/dev/null; then
     git -C xnu-hd2 apply --ignore-whitespace "$HERE/patches/$pf.patch" && echo "=== applied $pf"
   fi
 done
+# xnu-hd2-trap-diag added the panic-time dump of far/recover; the next patch
+# replaces that panic with the EFAULT the later armv7 kernel returns. Both are
+# kept so a tree that already has trap-diag is repaired rather than left alone.
+#
+# The loop above skips a patch that is already applied, and it would also skip
+# one that does not apply; a skipped recovery patch silently restores the panic,
+# so say so here instead of booting a kernel that stops in the trap handler.
+if ! grep -q 'pxa_kernel_map_recoveries' xnu-hd2/xnu/osfmk/arm/trap.c; then
+  echo "error: xnu-hd2-trap-recover did not apply; the kernel would panic on a" >&2
+  echo "       kernel-map copyin. Check that xnu-hd2-trap-diag applied first." >&2
+  exit 1
+fi
+if ! grep -q 'thread->map == VM_MAP_NULL' xnu-hd2/xnu/osfmk/arm/trap.c; then
+  echo "error: xnu-hd2-trap-guards did not apply; the PXA988 user-copy" >&2
+  echo "       diagnostics could fault again from a kernel-map thread." >&2
+  exit 1
+fi
+if ! grep -q 'pxa988_replay_prev_log' xnu-hd2/xnu/pexpert/arm/pe_pxa988.c ||
+   ! grep -q 'GOYALOG_LAST_MAGIC' xnu-hd2/xnu/pexpert/arm/pe_pxa988.c; then
+  echo "error: xnu-hd2-boot-replay did not apply; the next panic would not be" >&2
+  echo "       shown on the screen." >&2
+  exit 1
+fi
+if ! grep -q 'swap_task_map(p->task, current_thread()' xnu-hd2/xnu/bsd/kern/kern_exec.c ||
+   ! grep -q 'pxa988_log_boot_done' xnu-hd2/xnu/bsd/kern/kern_exec.c; then
+  echo "error: xnu-hd2-boot-initmap did not apply; a stale init thread map or" >&2
+  echo "       a missing BOOT_DONE marker would stop the boot." >&2
+  exit 1
+fi
 # The mirror lost the executable bit on the build scripts (newvers.pl, makesyscalls.sh, ...).
 find xnu-hd2/xnu \( -name '*.sh' -o -name '*.pl' -o -name '*.py' -o -name '*.awk' -o -name doconf -o -name newvers \) -type f -exec chmod +x {} +
 [ -d xnu-deps-linux ] || { git clone -q https://github.com/b-man/xnu-deps-linux.git; git -C xnu-deps-linux checkout -q 160882ea; }

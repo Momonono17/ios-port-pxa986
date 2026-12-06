@@ -1,0 +1,23 @@
+diff --git a/xnu/osfmk/arm/trap.c b/xnu/osfmk/arm/trap.c
+--- a/xnu/osfmk/arm/trap.c
++++ b/xnu/osfmk/arm/trap.c
+@@ -80,7 +80,9 @@
+     char msg[256];
+     size_t done = 0;
+ 
+-    if (!thread || !thread->task || !thread->task->all_image_info_addr)
++    if (!thread || !thread->task || thread->map == kernel_map ||
++        thread->map == VM_MAP_NULL ||
++        !thread->task->all_image_info_addr)
+         return;
+     if (copyin((user_addr_t) (thread->task->all_image_info_addr + 32), &msgp, sizeof(msgp)) || !msgp)
+         return;
+@@ -97,7 +99,7 @@
+     uint32_t fp, frame[2];
+     int depth;
+ 
+-    if (!thread)
++    if (!thread || thread->map == kernel_map || thread->map == VM_MAP_NULL)
+         return;
+     st = &thread->machine.user_regs;
+     fp = st->r[7];
