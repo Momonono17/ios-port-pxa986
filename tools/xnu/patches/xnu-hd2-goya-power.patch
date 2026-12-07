@@ -1,0 +1,128 @@
+diff --git a/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/IOS7GoyaSDHC.cpp b/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/IOS7GoyaSDHC.cpp
+index 300eb3d..c9e20d9 100644
+--- a/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/IOS7GoyaSDHC.cpp
++++ b/xnu/iokit/Drivers/KernelBuiltIn/ARM/AppleARMPlatform/IOS7GoyaSDHC.cpp
+@@ -112,8 +112,123 @@ bool IOS7GoyaSDHC::init(OSDictionary *properties)
+     return true;
+ }
+ 
++/* ---- Goya board power-up -------------------------------------------------------------------------
++ * Sequence taken from jakaco/edk2-goyawifi (Drivers/Pxa988SdhciDxe, Library/Pm822Lib), which is what the
++ * Samsung firmware path relies on and U-Boot does not do: MMC1 pads to AF0, GPIO11 as input, the 88PM822
++ * (TWSI2, page 0x31) LDO4/LDO5 (microSD vmmc/vqmmc) on, LDO1 (touchscreen 2.8 V) on, SDH clock at 52 MHz.
++ * Idempotent; boot-arg goya_power=0 skips it. */
++static volatile uint32_t *goyaMapReg(uint32_t phys)
++{
++    IOMemoryDescriptor *d = IOMemoryDescriptor::withPhysicalAddress(phys & ~0xFFFU, PAGE_SIZE, kIODirectionInOut);
++    IOMemoryMap *m = d ? d->map(kIOMapInhibitCache) : 0;
++    if (!m) return 0;
++    return (volatile uint32_t *)(m->getVirtualAddress() + (phys & 0xFFFU));
++}
++
++#define PM_I2C_IDBR 0x08
++#define PM_I2C_ICR  0x10
++#define PM_I2C_ISR  0x18
++#define PM_ICR_START (1U << 0)
++#define PM_ICR_STOP  (1U << 1)
++#define PM_ICR_ACK   (1U << 2)
++#define PM_ICR_TB    (1U << 3)
++#define PM_ICR_SCLE  (1U << 5)
++#define PM_ICR_IUE   (1U << 6)
++#define PM_ISR_NAK   (1U << 1)
++#define PM_ISR_ITE   (1U << 6)
++#define PM_ISR_IRF   (1U << 7)
++
++static volatile uint32_t *gPmI2c;
++
++static int pmWait(uint32_t bit)
++{
++    for (int t = 0; t < 1000; t++) {
++        if (gPmI2c[PM_I2C_ISR / 4] & bit) { gPmI2c[PM_I2C_ISR / 4] = bit; return 0; }
++        IODelay(10);
++    }
++    return -1;
++}
++static int pmXfer(uint8_t data, uint32_t flags)
++{
++    gPmI2c[PM_I2C_IDBR / 4] = data;
++    gPmI2c[PM_I2C_ICR / 4] = PM_ICR_IUE | PM_ICR_SCLE | PM_ICR_TB | flags;
++    if (pmWait(PM_ISR_ITE)) return -1;
++    if (gPmI2c[PM_I2C_ISR / 4] & PM_ISR_NAK) return -2;
++    return 0;
++}
++static void pmStop(void) { gPmI2c[PM_I2C_ICR / 4] = PM_ICR_IUE | PM_ICR_SCLE | PM_ICR_STOP; }
++static int pmWrite(uint8_t page, uint8_t reg, uint8_t val)
++{
++    int e = pmXfer(page << 1, PM_ICR_START);
++    if (!e) e = pmXfer(reg, 0);
++    if (!e) e = pmXfer(val, PM_ICR_STOP);
++    if (e) pmStop();
++    return e;
++}
++static int pmRead(uint8_t page, uint8_t reg, uint8_t *val)
++{
++    int e = pmXfer(page << 1, PM_ICR_START);
++    if (!e) e = pmXfer(reg, 0);
++    if (!e) e = pmXfer((page << 1) | 1, PM_ICR_START);
++    if (!e) {
++        gPmI2c[PM_I2C_ICR / 4] = PM_ICR_IUE | PM_ICR_SCLE | PM_ICR_TB | PM_ICR_STOP | PM_ICR_ACK;
++        e = pmWait(PM_ISR_IRF);
++        *val = (uint8_t)gPmI2c[PM_I2C_IDBR / 4];
++    }
++    if (e) pmStop();
++    return e;
++}
++
++extern "C" void goya_board_power_init(void)
++{
++    static bool done;
++    int off = 0;
++    uint8_t ena = 0, vout = 0;
++    volatile uint32_t *mfpr, *gpio, *apbcp, *apmu;
++    static const uint32_t pads[] = { 0x94, 0x98, 0x9C, 0xA0, 0xA4, 0xA8, 0x108 };
++
++    if (done) return;
++    done = true;
++    if (PE_parse_boot_argn("goya_power", &off, sizeof(off)) && off == 0) return;
++
++    mfpr = goyaMapReg(0xD401E000U);
++    gpio = goyaMapReg(0xD4019000U);
++    apbcp = goyaMapReg(0xD403B028U);
++    apmu = goyaMapReg(0xD4282854U);          /* APMU_SDH0 (0xD4282800 + 0x54) */
++    gPmI2c = goyaMapReg(0xD4037000U);
++    if (!mfpr || !gpio || !apbcp || !apmu || !gPmI2c) { IOLog("goyapower: cannot map registers\n"); return; }
++
++    for (unsigned i = 0; i < sizeof(pads) / sizeof(pads[0]); i++)
++        mfpr[pads[i] / 4] &= ~7U;            /* AF0 */
++    gpio[0x60 / 4] = 1U << 11;               /* GPIO11 (card detect) as input */
++
++    /* TWSI2 clock on (S-Boot normally leaves it on) */
++    if ((*apbcp & 7U) != 3U) { *apbcp = (*apbcp & ~4U) | 3U; IODelay(10); }
++
++    int e = pmRead(0x31, 0x51, &ena);
++    IOLog("goyapower: PMIC LDO_ENA1_1 read %d value %02x\n", e, ena);
++    if (!e) {
++        uint8_t want = ena | (1U << 3) | (1U << 4);          /* LDO4 + LDO5 */
++        if (want != ena) { pmWrite(0x31, 0x51, want); ena = want; IODelay(10000); }
++        if (!(ena & 1U)) {                                   /* LDO1: touchscreen 2.8 V */
++            if (!pmRead(0x31, 0x08, &vout)) {
++                pmWrite(0x31, 0x08, (uint8_t)((vout & 0xF0) | 4));
++                pmWrite(0x31, 0x51, (uint8_t)(ena | 1U));
++                IOSleep(30);
++            }
++        }
++        pmRead(0x31, 0x51, &ena);
++        IOLog("goyapower: LDO_ENA1_1 now %02x (bit0 LDO1 touch, bit3 LDO4 + bit4 LDO5 microSD)\n", ena);
++    }
++
++    /* SDH clock exactly as the UEFI driver: reset released, clocks on, 416 MHz / 8 = 52 MHz */
++    *apmu = (1U << 0) | (1U << 1) | (1U << 3) | (1U << 4) | (7U << 8) | (1U << 11);
++    IODelay(10);
++}
++
+ bool IOS7GoyaSDHC::start(IOService *provider)
+ {
++    goya_board_power_init();
+     int rw = 0;
+ 
+     if (!IOBlockStorageDevice::start(provider)) return false;

@@ -81,7 +81,7 @@ u32 gdload(const u8 *kernel, u32 size, u32 entry_virt, u32 *entry_phys)
     const struct mach_header *mh = (const struct mach_header *)kernel;
     const u8 *lc = kernel + sizeof(*mh);
     u32 lo = 0xFFFFFFFFu, hi = 0, i;
-    static const char line[] = "-v debug=0x14e rd=md0 cpus=1 serial=2 goya_touch=0";
+    static const char line[] = "-v debug=0x14e rd=md0 cpus=1 serial=2";
 
     stage(0, GREEN);                                   /* loader C code runs */
     if (mh->magic != 0xFEEDFACEu || mh->cputype != 12) { stage(1, RED); return bad; }
