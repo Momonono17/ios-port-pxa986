@@ -36,3 +36,10 @@ Not compiled yet on CI when written: first build may need small fixes.
 `drivers/xnu/gpu-spoof/`: faux IOAccelerator `IMGSGX543` (iPad2,1) avec un backend remplaçable
 (`goya_gpu=0|1|2` : null, CPU, Vivante). Squelette, non compilé. Un faux nom ne suffit pas à
 dessiner : les bibliothèques d'iOS 9 émettent du PowerVR ; il faut un backend qui les traite.
+
+### Vérifier avant de coder le pilote GL
+Un texte reçu d'une autre IA donne des noms (`IOGLBundleName`, `gliCreateContext`, `GLIFunctionDispatch`)
+non vérifiés. `tools/ios9/inspect-gl.sh` lit le vrai rootfs iOS 9 et écrit `build/ios9/gl-report.txt`
+(extensions GL, chaînes du dyld shared cache, symboles du bundle `IMGSGX543GLDriver`). Ne rien coder
+sur ces noms avant ce rapport. Ordre : (1) accélérateur factice + driver GL « stub » (écran uni) pour
+que backboardd/SpringBoard démarrent ; (2) rendu CPU vers le framebuffer ; (3) Vivante (Mesa/Etnaviv).
