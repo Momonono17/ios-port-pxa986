@@ -23,11 +23,20 @@ if [ ! -x tools/dmg ]; then
   mkdir -p tools && cp bld/hfs/hfsplus bld/dmg/dmg tools/
 fi
 
-# Apple's download URL for this exact build, from the public ipsw.me API
-URL=$(curl -fsSL "https://api.ipsw.me/v4/device/iPad2,1?type=ipsw" | jq -r --arg b "$BUILD" '.firmwares[]|select(.buildid==$b)|.url')
-[ -n "$URL" ] || { echo "no IPSW for iPad2,1 build $BUILD"; exit 1; }
-echo "downloading $URL"
-[ -f ipsw.zip ] || curl -fL --retry 3 -o ipsw.zip "$URL"
+# Use an IPSW you already have (an .ipsw is a zip): IPSW=/path/file, or build/ios9/ipsw.zip, or any
+# *iPad2,1*9.3.5*.ipsw/.zip in build/ or build/ios9/. Otherwise download it from Apple (ipsw.me API).
+if [ ! -f ipsw.zip ]; then
+  SRC=${IPSW:-$(ls -1 "$HERE"/build/*iPad2,1*9.3.5*.ipsw "$HERE"/build/*iPad2,1*9.3.5*.zip "$OUT"/*iPad2,1*9.3.5*.ipsw "$OUT"/*iPad2,1*9.3.5*.zip 2>/dev/null | head -1)}
+  if [ -n "$SRC" ] && [ -f "$SRC" ]; then
+    echo "using local IPSW: $SRC"; ln -sf "$(readlink -f "$SRC")" ipsw.zip
+  else
+    URL=$(curl -fsSL "https://api.ipsw.me/v4/device/iPad2,1?type=ipsw" | jq -r --arg b "$BUILD" '.firmwares[]|select(.buildid==$b)|.url')
+    [ -n "$URL" ] || { echo "no IPSW for iPad2,1 build $BUILD"; exit 1; }
+    echo "downloading $URL"; curl -fL --retry 3 -o ipsw.zip "$URL"
+  fi
+fi
+unzip -l ipsw.zip >/dev/null 2>&1 || { echo "ipsw.zip is not a valid zip"; exit 1; }
+unzip -l ipsw.zip | grep -q "058-49123-036.dmg\|\.dmg" || { echo "no .dmg in this IPSW"; exit 1; }
 
 # the root filesystem (named for 13G36, otherwise the biggest .dmg in the IPSW)
 if [ "$BUILD" = 13G36 ]; then DMG=058-49123-036.dmg   # iPad2,1 root filesystem
