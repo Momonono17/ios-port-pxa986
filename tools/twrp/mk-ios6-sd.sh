@@ -19,6 +19,7 @@ set -euo pipefail
 
 ROOT=${1:?usage: mk-ios6-sd.sh <root.hfs> [out.zip]}
 OUT=${2:-ios6-sd.zip}
+case "$OUT" in /*) ;; *) OUT="$PWD/$OUT" ;; esac   # absolute: the zip step runs after a cd
 HERE=$(cd "$(dirname "$0")" && pwd)
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
