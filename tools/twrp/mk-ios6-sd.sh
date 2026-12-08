@@ -50,6 +50,11 @@ sgdisk --zap-all "$CARD" 2>/dev/null || dd if=/dev/zero of="$CARD" bs=512 count=
 ui_print("partitioning: p1 FAT32 (firmware), p2 HFS+ (iOS root)");
 sgdisk --new=1:0:+64M --typecode=1:0x0C --change-name=1:firmware "$CARD"
 sgdisk --new=2:0:0     --typecode=2:0xAF --change-name=2:ios-root "$CARD"
+# The Darwin kernel only reads MBR tables (IOFDiskPartitionScheme), not GPT:
+# convert the table so disk0s1 / disk0s2 appear. Partitions keep their place.
+ui_print("converting the table to MBR (the kernel does not read GPT)");
+sgdisk --gpttombr=1:2 "$CARD" || abort("sgdisk could not convert to MBR");
+blockdev --rereadpt "$CARD" 2>/dev/null
 sync
 
 ui_print("formatting p1 as FAT32");

@@ -120,3 +120,8 @@ Chacune a été vue en relisant le fichier produit, jamais en regardant le code 
   est dans `.text.entry`, que le script place en premier ;
 - le mot d'offset était calculé à l'exécution, donc invisible dans le fichier →
   il est écrit par le builder, qui le relit.
+
+### Racine sur la carte SD (au lieu du ramdisk)
+Par défaut la ligne de commande est `rd=md0` (ramdisk). Pour démarrer l'iOS 9 de la carte SD (p2, HFS+) :
+`GD_ROOT=disk0s2 python tools/goyadarwinboot.py --kernel … --out … --load-addr 0x30000800`.
+Le noyau ne lit que les tables MBR : l'installeur (`tools/twrp/mk-ios6-sd.sh`) convertit la table GPT en MBR.

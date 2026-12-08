@@ -83,7 +83,9 @@ def assemble(assembler, load_addr, outdir):
     # The second half (gdload.c) places the Mach-O segments and builds boot_args.
     cc = ld[: -len("ld")] + "gcc"
     cobj = os.path.join(outdir, "gdload.o")
-    run([cc, "-c", "-Os", "-marm", "-mcpu=cortex-a9", "-mfloat-abi=soft",
+    root = os.environ.get("GD_ROOT")        # e.g. GD_ROOT=disk0s2 boots the SD card
+    defs = ['-DGD_ROOT="%s"' % root] if root else []
+    run([cc, "-c", "-Os", "-marm"] + defs + [ "-mcpu=cortex-a9", "-mfloat-abi=soft",
          "-ffreestanding", "-fno-builtin", "-fno-pic", "-fno-stack-protector",
          "-fno-tree-loop-distribute-patterns", "-fno-unwind-tables",
          "-fno-asynchronous-unwind-tables", "-std=gnu99",
