@@ -59,3 +59,9 @@ ne remplace rien. Piste (hypothèse à confirmer, `tools/ios9/inspect-gl2.sh`) :
 IOKit de l'accélérateur ("IMGSGX543-124.1") ; publier un autre nom (ex. GoyaSW) depuis `drivers/xnu/gpu-spoof`
 ferait charger depuis le disque un bundle absent du cache. rootfs.hfs fait bien 2 GiB (le volume HFS déclare 1 905 336 320 o,
 242 Mo libres).
+
+### inspect-gl 3e tour : CONFIRMÉ
+Le chargeur GL lit la propriété IOKit `IOGLESBundleName` du service accélérateur, puis ouvre
+`/System/Library/Extensions/%s.bundle/%s`. Le pilote exporte l'API `gld*` (gldInitializeLibrary, gldGetVersion,
+gldCreateDevice, gldPopulateRendererInfo, …). Plan : GoyaGPUSpoof publie IOGLESBundleName="GoyaSW" ; un bundle
+GoyaSW.bundle/GoyaSW (dylib armv7) exporte gld* ; il rend d'abord une couleur unie, puis CPU, puis Vivante.
