@@ -23,11 +23,25 @@ if [ -f cache.bin ]; then
 fi
 
 say "== the PowerVR driver bundle itself =="
-B=$($H $R ls /System/Library/Extensions 2>/dev/null | grep -i "SGX.*GLDriver" | head -1)
-say "bundle: ${B:-not found}"
-if [ -n "$B" ]; then
-  $H $R ls "/System/Library/Extensions/$B" | tee -a $OUT
-  N=${B%.bundle}; $H $R extract "/System/Library/Extensions/$B/$N" drv.bin 2>&1 | tail -1
-  [ -f drv.bin ] && { ls -l drv.bin | tee -a $OUT; strings -a drv.bin | grep -E "^_?(gli|gld|GLI|GLD)[A-Za-z]+" | sort -u | head -80 | tee -a $OUT; rm -f drv.bin; }
+EXT=/System/Library/Extensions/IMGSGX543GLDriver.bundle
+say "-- listing $EXT"; $H $R ls "$EXT" 2>&1 | tee -a $OUT
+$H $R extract "$EXT/IMGSGX543GLDriver" drv.bin 2>&1 | tail -1 | tee -a $OUT
+$H $R cat "$EXT/Info.plist" 2>/dev/null | strings -a | head -40 | tee -a $OUT
+if [ -s drv.bin ]; then
+  ls -l drv.bin | tee -a $OUT
+  say "-- symbol-like strings in the PowerVR driver"
+  strings -a drv.bin | grep -E "^_?(gli|gld|GLI|GLD|IOAccel|IMG)[A-Za-z0-9_]+" | sort -u | head -120 | tee -a $OUT
+  rm -f drv.bin
 fi
-say "== done: paste the first ~80 lines of $D/$OUT =="
+say "== GLEngine.bundle (inside OpenGLES.framework) =="
+GE=/System/Library/Frameworks/OpenGLES.framework/GLEngine.bundle
+$H $R ls "$GE" 2>&1 | tee -a $OUT
+$H $R extract "$GE/GLEngine" ge.bin 2>&1 | tail -1 | tee -a $OUT
+if [ -s ge.bin ]; then
+  ls -l ge.bin | tee -a $OUT
+  strings -a ge.bin | grep -E "IOGLBundleName|GLDriver|IOAccelerator|GLD[A-Z]|gld[A-Z]|\.bundle|Software|AppleSoftware" | sort -u | head -80 | tee -a $OUT
+  rm -f ge.bin
+fi
+say "== volume size check =="
+ls -l $R | tee -a $OUT
+say "== done: paste $D/$OUT (it is text, a few hundred lines at most) =="

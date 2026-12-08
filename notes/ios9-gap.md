@@ -43,3 +43,11 @@ non vérifiés. `tools/ios9/inspect-gl.sh` lit le vrai rootfs iOS 9 et écrit `b
 (extensions GL, chaînes du dyld shared cache, symboles du bundle `IMGSGX543GLDriver`). Ne rien coder
 sur ces noms avant ce rapport. Ordre : (1) accélérateur factice + driver GL « stub » (écran uni) pour
 que backboardd/SpringBoard démarrent ; (2) rendu CPU vers le framebuffer ; (3) Vivante (Mesa/Etnaviv).
+
+### Résultat de inspect-gl.sh (iPad2,1 9.3.5, rootfs réel)
+Confirmé dans le dyld shared cache : `/System/Library/Extensions/IMGSGX543GLDriver.bundle` (existe dans le
+rootfs), `IMGSGX543-124.1`, services `IOAcceleratorES` / `IOAcceleratorESLegacy`, fonctions
+`gliCreateContext`, `gliCreateContextWithShared`, `gliAttachDrawable`, `gliAttachDrawableWithOptions`,
+structures `__GLIContextRec` et `__GLIFunctionDispatchRec` (table de pointeurs). `IOGLBundleName` : non trouvé.
+`OpenGLES.framework/GLEngine.bundle` est un vrai fichier (hors cache). À lire ensuite : les symboles exportés
+de IMGSGX543GLDriver et de GLEngine (script étendu).
