@@ -47,6 +47,8 @@ bool GoyaGPUSpoof::start(IOService *provider)
     setProperty("IOProviderClass", "IOPlatformDevice");
     setProperty("model", "SGX543MP2");
     setProperty("IOGoyaBackend", backend->name);
+    /* iOS 9 reads this to build /System/Library/Extensions/%s.bundle/%s (verified in dyld cache). */
+    setProperty("IOGLESBundleName", "GoyaSW");
     registerService();
     return true;
 }
