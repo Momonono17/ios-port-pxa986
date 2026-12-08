@@ -7,16 +7,11 @@ IOS=${IOS:-$HOME/ios-port}; LD=$IOS/toolchain/bin/arm-apple-darwin11-ld
 "$HERE/gen.sh"
 OUT=$HERE/out/GoyaSW.bundle; rm -rf "$HERE/out"; mkdir -p "$OUT"
 CF="-target armv7-apple-ios9.0 -O2 -ffreestanding -nostdinc -fno-builtin"
-# fake libSystem, link-time only (runtime uses the real /usr/lib/libSystem.B.dylib)
-cat > "$HERE/out/fakesys.c" <<'F'
-int open(const char*p,int f,...){return -1;} long write(int fd,const void*b,unsigned long n){return -1;} int close(int fd){return -1;}
-F
-clang $CF -c "$HERE/out/fakesys.c" -o "$HERE/out/fakesys.o"
-"$LD" -arch armv7 -dylib -ios_version_min 9.0 -install_name /usr/lib/libSystem.B.dylib -no_uuid \
-   -no_warn_inits "$HERE/out/fakesys.o" -o "$HERE/out/libSystem.dylib" 2>&1 | grep -v "^ld: warning" || true
 clang $CF -c "$HERE/goyasw.c" -o "$HERE/out/goyasw.o"
-"$LD" -arch armv7 -dylib -ios_version_min 9.0 -install_name /System/Library/Extensions/GoyaSW.bundle/GoyaSW \
-   -no_uuid -no_warn_inits -L"$HERE/out" -lSystem "$HERE/out/goyasw.o" -o "$OUT/GoyaSW" 2>&1 | grep -v "^ld: warning" || true
+# MH_BUNDLE: ld64 does not demand libSystem for bundles; dlopen() loads them fine and
+# open/write/close resolve at runtime through the process's global (flat) lookup.
+"$LD" -arch armv7 -bundle -ios_version_min 9.0 -no_uuid -no_warn_inits \
+   -undefined dynamic_lookup "$HERE/out/goyasw.o" -o "$OUT/GoyaSW" 2>&1 | grep -v "^ld: warning" || true
 [ -f "$OUT/GoyaSW" ] || { echo "ERREUR: lien échoué (voir ci-dessus)"; exit 1; }
 cp "$HERE/Info.plist" "$OUT/Info.plist"
 echo "OK: $OUT"; file "$OUT/GoyaSW" 2>/dev/null || true
