@@ -51,3 +51,11 @@ rootfs), `IMGSGX543-124.1`, services `IOAcceleratorES` / `IOAcceleratorESLegacy`
 structures `__GLIContextRec` et `__GLIFunctionDispatchRec` (table de pointeurs). `IOGLBundleName` : non trouvé.
 `OpenGLES.framework/GLEngine.bundle` est un vrai fichier (hors cache). À lire ensuite : les symboles exportés
 de IMGSGX543GLDriver et de GLEngine (script étendu).
+
+### inspect-gl (2e tour) : les exécutables GL sont dans le cache dyld
+`IMGSGX543GLDriver.bundle` (Info.plist + _CodeSignature seulement) et `OpenGLES.framework/GLEngine.bundle`
+(vide) n'ont PAS d'exécutable sur disque : ils sont dans dyld_shared_cache_armv7. Poser un fichier au même chemin
+ne remplace rien. Piste (hypothèse à confirmer, `tools/ios9/inspect-gl2.sh`) : le nom du bundle vient du service
+IOKit de l'accélérateur ("IMGSGX543-124.1") ; publier un autre nom (ex. GoyaSW) depuis `drivers/xnu/gpu-spoof`
+ferait charger depuis le disque un bundle absent du cache. rootfs.hfs fait bien 2 GiB (le volume HFS déclare 1 905 336 320 o,
+242 Mo libres).
