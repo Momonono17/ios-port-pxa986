@@ -1,0 +1,48 @@
+diff --git a/xnu/bsd/dev/arm/unix_syscalls.c b/xnu/bsd/dev/arm/unix_syscalls.c
+index 7ee4946..43921eb 100644
+--- a/xnu/bsd/dev/arm/unix_syscalls.c
++++ b/xnu/bsd/dev/arm/unix_syscalls.c
+@@ -94,6 +94,7 @@
+ #include <arm/ios7_compat.h>
+ #if IOS7_COMPAT_PLATFORM
+ #include <sys/fcntl.h>
++#include <sys/kernel.h>
+ #endif
+ #if BOARD_CONFIG_PXA988
+ #include <sys/syscall.h>	/* pxa_systrace */
+@@ -103,6 +104,7 @@
+ #include <pexpert/pexpert.h>
+ #include <sys/syscall.h>
+ #include <sys/fcntl.h>
++#include <sys/kernel.h>
+ #include <libkern/OSAtomic.h>
+ #endif
+ 
+@@ -573,6 +575,27 @@ void unix_syscall(arm_saved_state_t * state)
+     }
+ #endif
+     AUDIT_SYSCALL_EXIT(code, p, uthread, error);
++    /* goya_sctrace=N : log the first N failing syscalls of pid 1 (ENOENT skipped), then freeze 20 s
++     * so the screen can be photographed. Boot-arg 0 turns it off. */
++    {
++        static int goya_sct_init, goya_sct_max, goya_sct_n;
++        if (!goya_sct_init) {
++            goya_sct_max = 28;
++            PE_parse_boot_argn("goya_sctrace", &goya_sct_max, sizeof(goya_sct_max));
++            goya_sct_init = 1;
++        }
++        if (goya_sct_max > 0 && p->p_pid == 1 && error && error != ENOENT &&
++            error != EJUSTRETURN && error != ERESTART && goya_sct_n < goya_sct_max) {
++            goya_sct_n++;
++            printf("SC#%u e%d a=%x,%x,%x,%x pc=%x\n", code, error,
++                   (unsigned) uthread->uu_arg[0], (unsigned) uthread->uu_arg[1],
++                   (unsigned) uthread->uu_arg[2], (unsigned) uthread->uu_arg[3], state->pc);
++            if (goya_sct_n == goya_sct_max) {
++                printf("=== goya_sctrace: %d lines shown, pausing 20 s ===\n", goya_sct_max);
++                tsleep(&goya_sct_n, PWAIT, "goyasct", hz * 20);
++            }
++        }
++    }
+ #if BOARD_CONFIG_ARMPBA8
+     if (lab_syslog_io_index)
+         printf("IOS7LAB SYSLOGIO EXIT call=%u pid=%d code=%u error=%d result0=%08x result1=%08x\n",
