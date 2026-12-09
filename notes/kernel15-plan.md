@@ -16,3 +16,9 @@
 
 ## En attendant (utile aux deux voies)
 Chaque appel refusé à launchd (`goya_sctrace`) montre l'interface Darwin 15 qui manque : on la réutilise telle quelle.
+
+## Décision (2026-12-09) : ARM directement, pas de détour x86
+`tools/xnu15/graft.sh <hd2/xnu patché> <xnu-3248> <sortie>` copie la couche ARM (osfmk/arm, pexpert/arm, bsd/dev/arm,
+pilotes IOKit ARM, en-têtes machine/) dans une copie d'xnu-3248. Premier passage (arbre 56 Mo) : la liste des fichiers
+d'xnu-3248 qui ne connaissent que i386/x86_64 est dans `notes/kernel15-graft-todo.txt` (42 fichiers) : c'est la file de travail
+pour ajouter la branche ARM. Rien ne compile encore : l'étape suivante est de lancer le build ARM et de corriger les erreurs en boucle.
