@@ -26,7 +26,7 @@ fi
 # Use an IPSW you already have (an .ipsw is a zip): IPSW=/path/file, or build/ios9/ipsw.zip, or any
 # *iPad2,1*9.3.5*.ipsw/.zip in build/ or build/ios9/. Otherwise download it from Apple (ipsw.me API).
 if [ ! -f ipsw.zip ]; then
-  SRC=${IPSW:-$(ls -1 "$HERE"/build/*iPad2,1*9.3.5*.ipsw "$HERE"/build/*iPad2,1*9.3.5*.zip "$OUT"/*iPad2,1*9.3.5*.ipsw "$OUT"/*iPad2,1*9.3.5*.zip 2>/dev/null | head -1)}
+  SRC=${IPSW:-$(ls -1 "$HERE"/build/*iPad2,1*9.3.5*.ipsw "$HERE"/build/*iPad2,1*9.3.5*.zip "$OUT"/*iPad2,1*9.3.5*.ipsw "$OUT"/*iPad2,1*9.3.5*.zip 2>/dev/null | head -1 || true)}
   if [ -n "$SRC" ] && [ -f "$SRC" ]; then
     echo "using local IPSW: $SRC"; ln -sf "$(readlink -f "$SRC")" ipsw.zip
   else
