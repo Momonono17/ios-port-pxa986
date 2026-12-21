@@ -1,0 +1,25 @@
+name: ios9-rootfs
+
+# Builds root.hfs.gz (iPad2,1 9.3.5, 5 GiB HFS+) from Apple's public IPSW, no Codespace needed.
+# Manual: Actions -> ios9-rootfs -> Run workflow. The artifact holds Apple's code: keep it private.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rootfs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build root.hfs.gz
+        run: bash tools/ios9/make-rootfs.sh
+      - name: Check
+        run: |
+          ls -l build/ios9/root.hfs.gz
+          gzip -t build/ios9/root.hfs.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: root.hfs.gz
+          path: build/ios9/root.hfs.gz
+          compression-level: 0
+          retention-days: 7
