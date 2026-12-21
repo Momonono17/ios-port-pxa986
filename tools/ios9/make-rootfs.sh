@@ -19,7 +19,7 @@ if [ ! -x tools/dmg ]; then
   git clone -q https://github.com/planetbeing/libdmg-hfsplus src
   git -C src apply "$HERE/patches/libdmg-hfsplus-openssl3.patch"
   cmake -S src -B bld -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 >/dev/null
-  make -C bld -j"$(nproc)" hfsplus dmg-bin 2>&1 | tail -2
+  make -C bld hfsplus dmg-bin >bld.log 2>&1 || { grep -n "rror" bld.log | head -20; tail -30 bld.log; exit 1; }
   mkdir -p tools && cp bld/hfs/hfsplus bld/dmg/dmg tools/
 fi
 
