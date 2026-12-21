@@ -19,7 +19,7 @@ die() { say "ERROR: $*"; exit 1; }
 
 # Sizes are in sectors. Only p1 and p2 have a fixed size, because things that
 # cannot be resized were made for them: p1-empty.img.gz is a FAT32 image of
-# exactly P1_SECT sectors, and p2 holds root.hfs, which is 2 GiB.
+# exactly P1_SECT sectors, and p2 holds root.hfs, which is 5 GiB.
 #
 # p3 is an overlay the loader only reads at its start, so it does not need to be
 # at any particular place -- and putting it at the 8 GiB mark was wrong. A card
@@ -28,9 +28,9 @@ die() { say "ERROR: $*"; exit 1; }
 # refused a card it could perfectly well have used. It now sits right after p2,
 # and the card only has to be big enough to hold the three partitions.
 P1_START=8192;     P1_SECT=4194304      # 2 GiB, FAT32
-P2_START=4202496;  P2_SECT=4194304      # 2 GiB, Apple_HFS (0xAF)
-P3_START=8527872;  P3_SECT=131072       # 64 MiB overlay (0xDA), right after p2
-MIN_CARD=$((P3_START + P3_SECT))        # sectors: 4.13 GiB, about 4.5 GB on the box
+P2_START=4202496;  P2_SECT=10485760     # 5 GiB, Apple_HFS (0xAF)
+P3_START=14688256; P3_SECT=131072       # 64 MiB overlay (0xDA), right after p2
+MIN_CARD=$((P3_START + P3_SECT))        # sectors: 7.07 GiB, fits an 8 GB card (15663104 sectors)
 
 if [ -z "$GOYA_TEST" ]; then
   mkdir -p "$W" && unzip -o "$ZIP" -x 'rootfs/*' -d "$W" >/dev/null || die "cannot unpack the zip"

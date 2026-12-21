@@ -15,8 +15,8 @@ assert d[510:512]==b"\x55\xaa"
 def e(n):
     b=d[446+16*n:462+16*n]; return b[4],struct.unpack("<II",b[8:16])
 assert e(0)==(0x0c,(8192,4194304)),e(0)
-assert e(1)==(0xaf,(4202496,4194304)),e(1)
-assert e(2)==(0xda,(8527872,131072)),e(2)
+assert e(1)==(0xaf,(4202496,10485760)),e(1)
+assert e(2)==(0xda,(14688256,131072)),e(2)
 assert e(3)[0]==0
 print(sys.argv[2]+": MBR ok")
 ' "$1" "$2"
@@ -68,7 +68,7 @@ truncate -s 4G $T/small.img
 if GOYA_TEST=1 GOYA_ERASE=1 GOYA_SD=$T/small.img GOYA_ZIPDIR=$T sh "$U" 1 1 x >$T/o5 2>&1; then
   echo "FAIL: a 4 GiB card was accepted"; exit 1
 fi
-grep -q "card too small: 4096 MiB, need 4228 MiB" $T/o5 || { cat $T/o5; echo "FAIL: size message"; exit 1; }
+grep -q "card too small: 4096 MiB, need 7236 MiB" $T/o5 || { cat $T/o5; echo "FAIL: size message"; exit 1; }
 echo "too-small card refused with its real size: ok"
 # 4. internal storage is refused
 if GOYA_TEST=1 GOYA_SD=$T/mmcblk0.img sh "$U" 1 1 x >/dev/null 2>&1; then echo "FAIL: mmcblk0"; exit 1; fi

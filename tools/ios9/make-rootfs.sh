@@ -6,7 +6,7 @@
 # Default key: root filesystem 058-49123-036.dmg of iPad2,1 13G36, from The Apple Wiki
 # (Keys:Genoa 13G36 (iPad2,1)). Not yet checked against a real IPSW: the script stops if the
 # decrypted image is not HFS+.
-# Output: build/ios9/root.hfs.gz  (a 2 GiB HFS+ image, plain iOS root, NOT yet patched for boot)
+# Output: build/ios9/root.hfs.gz  (a 5 GiB HFS+ image, plain iOS root, NOT yet patched for boot)
 set -euo pipefail
 BUILD=${1:-13G36}
 KEY=${ROOTFS_KEY:-f17d6a73913dfb7ca9df505d6b2a829e25797a89a9dba446d5cfef671c0b500fb201958b}
@@ -46,8 +46,8 @@ unzip -o -q ipsw.zip "$DMG" -d .
 ./tools/dmg extract "$DMG" rootfs.hfs -k "$KEY"
 file rootfs.hfs | grep -qi "hfs" || { echo "decrypt failed: wrong key or build"; exit 1; }
 
-# grow to the 2 GiB the installer's partition 2 expects (volume size must equal partition size)
-./tools/hfsplus rootfs.hfs grow $((2048*1024*1024))
+# grow to the 5 GiB the installer's partition 2 expects (volume size must equal partition size)
+./tools/hfsplus rootfs.hfs grow $((5*1024*1024*1024))
 gzip -9 -c rootfs.hfs > root.hfs.gz
 ls -l root.hfs.gz
 echo "next: copy root.hfs.gz to \\goya\\ on the SD card (p1), then flash the installer zip"
