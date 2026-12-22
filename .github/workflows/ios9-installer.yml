@@ -6,6 +6,11 @@ name: ios9-installer
 
 on:
   workflow_dispatch:
+    inputs:
+      root_gib:
+        description: 'Size of the iOS volume in GiB (5 minimum; 24 suits a 64 GB card, up to 32)'
+        required: false
+        default: '5'
 
 jobs:
   installer:
@@ -15,6 +20,8 @@ jobs:
       - name: Tools
         run: sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi dosfstools zip >/dev/null
       - name: Root filesystem
+        env:
+          ROOT_GIB: ${{ inputs.root_gib }}
         run: bash tools/ios9/make-rootfs.sh
       - name: boot.img (root on the SD card)
         run: |

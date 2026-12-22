@@ -53,6 +53,11 @@ else
   SECTORS=$(( $(stat -c %s "$SD") / 512 ))
 fi
 case "$SD" in *mmcblk0*) die "refusing to touch the internal storage";; esac
+# TWRP mounts the card (/external_sd, /sdcard...) as soon as it sees it: a mounted card cannot be
+# repartitioned ("device busy" on the partition table re-read). Let go of every mmcblk1 mount first.
+if [ -z "$GOYA_TEST" ]; then
+  for mp in $(awk '$1 ~ /mmcblk1/ {print $2}' /proc/mounts); do umount "$mp" 2>/dev/null || umount -l "$mp" 2>/dev/null; done
+fi
 # Say what was measured, not what the box said: "8 GB" cards come in several real
 # sizes, and a message that only repeats the label leaves the user guessing.
 if [ "$SECTORS" -lt "$MIN_CARD" ]; then

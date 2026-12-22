@@ -46,8 +46,8 @@ unzip -o -q ipsw.zip "$DMG" -d .
 ./tools/dmg extract "$DMG" rootfs.hfs -k "$KEY"
 file rootfs.hfs | grep -qi "hfs" || { echo "decrypt failed: wrong key or build"; exit 1; }
 
-# grow to the 5 GiB the installer's partition 2 expects (volume size must equal partition size)
-./tools/hfsplus rootfs.hfs grow $((5*1024*1024*1024))
+# grow to ROOT_GIB GiB (default 5, 5 is the least the installer takes; p2 takes the rest of the card up to 32 GiB). The installer's partition 2 expects (volume size must equal partition size)
+./tools/hfsplus rootfs.hfs grow $((${ROOT_GIB:-5}*1024*1024*1024))
 gzip -9 -c rootfs.hfs > root.hfs.gz
 ls -l root.hfs.gz
 echo "next: copy root.hfs.gz to \\goya\\ on the SD card (p1), then flash the installer zip"
