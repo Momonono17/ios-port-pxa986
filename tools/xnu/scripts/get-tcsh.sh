@@ -12,7 +12,7 @@ dpkg-deb -x tcsh_*.deb $D/tcsh-root
 # Ubuntu installs tcsh at /usr/bin/tcsh and leaves /bin/tcsh to the "usrmerge"
 # symlink, which is not inside the package: unpacking it alone gives no bin/tcsh.
 # Take it from wherever it landed instead of assuming one path.
-BIN=$(find $D/tcsh-root -name tcsh -type f | head -1)
+BIN=$(find $D/tcsh-root -path '*/bin/tcsh' -type f | head -1)   # not /usr/share/menu/tcsh, a text file with the same name
 [ -n "$BIN" ] || { echo "error: no tcsh binary inside the downloaded package" >&2; find $D/tcsh-root -type f | head >&2; exit 1; }
 install -m 755 "$BIN" $T/bin/tcsh
 $T/bin/tcsh -c 'echo tcsh ok: $version' | cut -c1-60
