@@ -14,8 +14,19 @@
 OUTFD=${2:-1}
 ZIP=$3
 W=${GOYA_ZIPDIR:-/tmp/goya-installer}
-say() { echo "ui_print $*" >&"$OUTFD"; echo "ui_print" >&"$OUTFD"; [ -n "$GOYA_TEST" ] && echo "$*"; }
-die() { say "ERROR: $*"; say "device=$(getprop ro.product.device 2>/dev/null) sd=$(ls /sys/block 2>/dev/null | tr '\n' ' ')"; exit 1; }
+LOG=/tmp/goya-install.log
+say() { echo "ui_print $*" >&"$OUTFD"; echo "ui_print" >&"$OUTFD"; echo "$*" >> $LOG; [ -n "$GOYA_TEST" ] && echo "$*"; }
+# On failure: say what stopped, and leave a log the tester can send (internal storage, not the card)
+die() {
+  say "ERROR: $*"
+  say "device=$(getprop ro.product.device 2>/dev/null) sd=$(ls /sys/block 2>/dev/null | tr '\n' ' ')"
+  { echo "--- block nodes"; ls -l /dev/block/mmcblk1* 2>&1; echo "--- mounts of mmcblk1"; grep mmcblk1 /proc/mounts 2>&1
+    echo "--- partitions"; cat /proc/partitions 2>&1; echo "--- dmesg (mmc)"; dmesg 2>/dev/null | grep -i "mmc\|sdhci\|mmcblk" | tail -40; } >> $LOG 2>&1
+  if [ -z "$GOYA_TEST" ]; then
+    for d in /data/media/0 /sdcard /tmp; do [ -d "$d" ] && cp $LOG "$d/goya-install.log" 2>/dev/null && { say "log: $d/goya-install.log"; break; }; done
+  fi
+  exit 1
+}
 
 # Sizes are in sectors. Only p1 and p2 have a fixed size, because things that
 # cannot be resized were made for them: p1-empty.img.gz is a FAT32 image of
