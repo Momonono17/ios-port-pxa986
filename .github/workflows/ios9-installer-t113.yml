@@ -6,6 +6,9 @@ name: ios9-installer-t113
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - t113ios9portedformt110
 
 jobs:
   installer:
