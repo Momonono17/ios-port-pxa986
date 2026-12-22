@@ -1,6 +1,6 @@
 # Goya iOS installer (TWRP zip)
 
-Flash `goya-ios-installer.zip` from TWRP on the SM-T110 or SM-T113 (Project Goya; the T113 has not been tested yet). It writes the **SD card only**
+Flash `goya-ios-installer.zip` from TWRP on the SM-T110. The SM-T113 is a different chip (Spreadtrum SC7730S), not supported. It writes the **SD card only**
 (`mmcblk1`); the internal eMMC is never written. Verified so far only against a fake
 disk file on a PC (`tests/installer_test.sh`), not on the tablet.
 

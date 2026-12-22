@@ -41,8 +41,8 @@ if [ -z "$GOYA_TEST" ]; then
   [ -n "$DEV" ] || DEV=$(tr -d '\0' < /proc/device-tree/model 2>/dev/null)
   case "$DEV" in
     "") say "warning: cannot read the device name, going on" ;;
-    *[Gg]oya*|*[Tt]110*|*[Tt]113*|*SM-T11[03]*|*[Tt]ab*3*[Ll]ite*) ;;
-    *) die "this installer is for the SM-T110 or SM-T113 (goya), not '$DEV'" ;;
+    *[Gg]oya*|*[Tt]110*|*SM-T110*|*[Tt]ab*3*[Ll]ite*) ;;
+    *) die "this installer is for the SM-T110 (goyawifi), not '$DEV'" ;;
   esac
   [ "$(cat /sys/block/mmcblk1/device/type 2>/dev/null)" = SD ] || die "mmcblk1 is not an SD card: insert the card"
   SD=/dev/block/mmcblk1; P1=${SD}p1; P2=${SD}p2
