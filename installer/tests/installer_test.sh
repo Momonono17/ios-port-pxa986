@@ -15,11 +15,13 @@ assert d[510:512]==b"\x55\xaa"
 def e(n):
     b=d[446+16*n:462+16*n]; return b[4],struct.unpack("<II",b[8:16])
 assert e(0)==(0x0c,(8192,4194304)),e(0)
-assert e(1)==(0xaf,(4202496,10485760)),e(1)
-assert e(2)==(0xda,(14688256,131072)),e(2)
+sect=int(sys.argv[3])
+p2=min((sect-4202496-131072)//2048*2048,67108864)
+assert e(1)==(0xaf,(4202496,p2)),e(1)
+assert e(2)==(0xda,(4202496+p2,131072)),e(2)
 assert e(3)[0]==0
 print(sys.argv[2]+": MBR ok")
-' "$1" "$2"
+' "$1" "$2" "$3"
 }
 # 1. blank card, no marker -> must refuse and leave the card untouched
 if GOYA_TEST=1 GOYA_SD=$IMG GOYA_ZIPDIR=$T sh "$U" 1 1 x >$T/o1 2>&1; then echo "FAIL: erased without marker"; exit 1; fi
@@ -28,7 +30,7 @@ grep -q GOYA_ERASE_ME $T/o1
 echo "refuses without marker: ok"
 # 2. with marker -> layout written
 GOYA_TEST=1 GOYA_ERASE=1 GOYA_SD=$IMG GOYA_ZIPDIR=$T sh "$U" 1 1 x >$T/o2 2>&1
-check_mbr "$IMG" "9 GiB card"
+check_mbr "$IMG" "9 GiB card" $((9*1024*1024*1024/512))
 # 3. second run on a prepared card -> no erase needed, still ok
 GOYA_TEST=1 GOYA_SD=$IMG GOYA_ZIPDIR=$T sh "$U" 1 1 x >$T/o3 2>&1
 grep -q "Done" $T/o3; echo "update on prepared card: ok"
@@ -60,7 +62,7 @@ for SIZE in 7360M 8000000000 ; do
   truncate -s $SIZE $IMG2
   GOYA_TEST=1 GOYA_ERASE=1 GOYA_SD=$IMG2 GOYA_ZIPDIR=$T sh "$U" 1 1 x >$T/o-size 2>&1 \
     || { echo "FAIL: a $SIZE card was refused"; cat $T/o-size; exit 1; }
-  check_mbr "$IMG2" "$SIZE"
+  check_mbr "$IMG2" "$SIZE" $(( $(stat -c %s "$IMG2") / 512 ))
   echo "$SIZE card accepted: ok"
 done
 # 3d. a card below the three partitions is refused, and says the real size

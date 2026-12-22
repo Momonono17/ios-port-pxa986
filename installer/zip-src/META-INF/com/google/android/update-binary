@@ -28,9 +28,10 @@ die() { say "ERROR: $*"; exit 1; }
 # refused a card it could perfectly well have used. It now sits right after p2,
 # and the card only has to be big enough to hold the three partitions.
 P1_START=8192;     P1_SECT=4194304      # 2 GiB, FAT32
-P2_START=4202496;  P2_SECT=10485760     # 5 GiB, Apple_HFS (0xAF)
-P3_START=14688256; P3_SECT=131072       # 64 MiB overlay (0xDA), right after p2
-MIN_CARD=$((P3_START + P3_SECT))        # sectors: 7.07 GiB, fits an 8 GB card (15663104 sectors)
+P2_START=4202496;  P2_MIN=10485760      # p2 = Apple_HFS (0xAF): the iOS root image is 5 GiB, p2 is never smaller
+P3_SECT=131072                          # 64 MiB overlay (0xDA), right after p2
+P2_MAX=67108864                         # 32 GiB: no point in more, the volume is not that big
+MIN_CARD=$((P2_START + P2_MIN + P3_SECT))   # sectors: 7.07 GiB, fits an 8 GB card (15663104 sectors)
 
 if [ -z "$GOYA_TEST" ]; then
   mkdir -p "$W" && unzip -o "$ZIP" -x 'rootfs/*' -d "$W" >/dev/null || die "cannot unpack the zip"
@@ -57,6 +58,13 @@ case "$SD" in *mmcblk0*) die "refusing to touch the internal storage";; esac
 if [ "$SECTORS" -lt "$MIN_CARD" ]; then
   die "card too small: $((SECTORS / 2048)) MiB, need $((MIN_CARD / 2048)) MiB"
 fi
+# p2 takes what the card has (whole MiB), p3 comes right after it: the layout follows the
+# card's real size, nobody has to partition by hand. The same card always gives the same MBR,
+# so "update" mode still recognises it.
+P2_SECT=$(( (SECTORS - P2_START - P3_SECT) / 2048 * 2048 ))
+[ "$P2_SECT" -gt "$P2_MAX" ] && P2_SECT=$P2_MAX
+P3_START=$((P2_START + P2_SECT))
+say "Card: $((SECTORS / 2048)) MiB -> p2 (iOS) $((P2_SECT / 2048)) MiB, p3 at sector $P3_START"
 
 le32() { printf '%02x%02x%02x%02x' $(($1 & 255)) $(($1 >> 8 & 255)) $(($1 >> 16 & 255)) $(($1 >> 24 & 255)); }
 entry() { printf '00feffff%02xfeffff%s%s' "$1" "$(le32 "$2")" "$(le32 "$3")"; }  # type start size
