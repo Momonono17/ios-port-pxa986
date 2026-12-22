@@ -1,0 +1,65 @@
+/*
+ * Device tree for Spreadtrum SC8830 (board "goyavewifi", SM-T113).
+ *
+ * compile: dtc -I dts -O dtb -o sc8830.dtb sc8830.dts
+ */
+
+/dts-v1/;
+
+/ {
+	model = "Spreadtrum SC8830 goyavewifi";
+	compatible = "sprd,sc8830", "samsung,goyavewifi";
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	chosen {
+		boot-args = "debug=0x8 kextlog=0xfff serial=1 -v rd=disk0s2";
+	};
+
+	arm-io {
+		device_type = "sc8830-io";
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges = <0x0 0x12000000 0x00100000>;
+
+		interrupt-controller {
+			interrupt-controller;
+			#interrupt-cells = <3>;
+			compatible = "arm,cortex-a7-gic";
+			reg = <0x00001000 0x1000>;
+		};
+
+		timer {
+			device_type = "timer";
+			compatible = "arm,armv7-timer";
+			reg = <0x00000000 0x1000>;
+			interrupts = <1 14 0xF08>;
+		};
+
+		serial@70100000 {
+			device_type = "serial";
+			compatible = "sprd,sc8830-uart";
+			reg = <0x5E100000 0x1000>;
+			clock-frequency = <26000000>;
+			interrupts = <3 0>;
+		};
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a7";
+			reg = <0>;
+			state = "running";
+			timebase-frequency = <26000000>;
+			clock-frequency = <1300000000>;
+			bus-frequency = <400000000>;
+			peripheral-frequency = <400000000>;
+			memory-frequency = <533000000>;
+		};
+	};
+};

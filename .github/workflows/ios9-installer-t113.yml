@@ -1,0 +1,42 @@
+name: ios9-installer-t113
+
+# One click: iOS 9 root (5 GiB) from Apple's public IPSW + the SD installer zip + SM-T113 boot.img
+# (root on the SD card, rd=disk0s2). Manual: Actions -> ios9-installer-t113 -> Run workflow.
+# The zip holds Apple's code: keep the artifact private, never publish it.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  installer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi dosfstools zip >/dev/null
+      - name: Root filesystem
+        run: bash tools/ios9/make-rootfs.sh
+      - name: boot.img (SM-T113 goyavewifi, root on the SD card)
+        run: |
+          mkdir -p build/boot
+          GD_ROOT=disk0s2 python3 tools/goyadarwinboot.py \
+            --target t113 \
+            --kernel out/mach_kernel.release.pxa988 \
+            --cmdline "console=ttyS1,115200n8 -v" \
+            --out build/boot/boot.img --load-addr 0x80008000
+          ls -l build/boot/boot.img
+      - name: Installer zip
+        run: |
+          WITH_BOOT=1 sh installer/build-zip.sh "$PWD/goyavewifi-t113-ios9.zip"
+          ls -l goyavewifi-t113-ios9.zip
+          unzip -tq goyavewifi-t113-ios9.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goyavewifi-t113-ios9-zip
+          path: goyavewifi-t113-ios9.zip
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boot-img-t113
+          path: build/boot/boot.img

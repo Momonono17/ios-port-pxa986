@@ -58,6 +58,12 @@ RAMDISK_ADDR = 0x11000000
 TAGS_ADDR = 0x10000100
 SECOND_ADDR = 0x10F00000
 
+# SM-T113 (goyavewifi, Spreadtrum SC8830) DRAM starts at 0x80000000.
+T113_KERNEL_ADDR = 0x80008000
+T113_RAMDISK_ADDR = 0x81000000
+T113_TAGS_ADDR = 0x80000100
+T113_SECOND_ADDR = 0x80F00000
+
 # Android's own encoding of "Android 4.2.2" in os_version; unused by the
 # bootloader on this device but kept non-zero so the header looks normal.
 OS_VERSION = (4 << 25) | (2 << 18) | (2 << 11)
@@ -203,6 +209,8 @@ def main(argv=None):
     ap.add_argument("--cmdline", default="", help="kernel command line")
     ap.add_argument("--name", default="pxa986-pe", help="image name (15 chars max)")
     ap.add_argument("--out", required=True, help="output boot.img")
+    ap.add_argument("--target", choices=("t110", "t113"), default="t110",
+                    help="target tablet: t110 (goyawifi PXA986) or t113 (goyavewifi SC8830)")
     ap.add_argument("--uboot", action="store_true",
                     help="declare the kernel at 0x30000800, where U-Boot's "
                          "fastboot boot loads it (0x10008000 is Samsung's S-Boot)")
@@ -216,18 +224,26 @@ def main(argv=None):
     ramdisk = open(args.ramdisk, "rb").read() if args.ramdisk else b""
     second = open(args.second, "rb").read() if args.second else b""
 
-    # The address goes into the header, and the bootloader trusts it: an image
-    # that says 0x10008000 and is booted by U-Boot lands 512 MB away from where
-    # it was linked.
-    kaddr = UBOOT_KERNEL_ADDR if args.uboot else KERNEL_ADDR
+    if args.target == "t113":
+        kaddr = T113_KERNEL_ADDR
+        raddr = T113_RAMDISK_ADDR
+        saddr = T113_SECOND_ADDR
+        taddr = T113_TAGS_ADDR
+    else:
+        kaddr = UBOOT_KERNEL_ADDR if args.uboot else KERNEL_ADDR
+        raddr = RAMDISK_ADDR
+        saddr = SECOND_ADDR
+        taddr = TAGS_ADDR
     try:
         if args.recovery:
             img = build_recovery(kernel, ramdisk, args.cmdline,
                                  args.name if args.name != "pxa986-pe" else "recovery",
-                                 kernel_addr=kaddr)
+                                 kernel_addr=kaddr, ramdisk_addr=raddr,
+                                 second_addr=saddr, tags_addr=taddr)
         else:
             img = build(kernel, ramdisk, second, args.cmdline, args.name,
-                        kernel_addr=kaddr)
+                        kernel_addr=kaddr, ramdisk_addr=raddr,
+                        second_addr=saddr, tags_addr=taddr)
     except ValueError as e:
         print("ERROR:", e, file=sys.stderr)
         return 1

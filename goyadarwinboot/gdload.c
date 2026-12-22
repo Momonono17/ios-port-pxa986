@@ -16,9 +16,15 @@ typedef unsigned short u16;
 typedef unsigned char u8;
 
 #define VIRT_BASE   0x80000000u
+#ifdef TARGET_T113
+#define PHYS_BASE   0x81000000u   /* SM-T113 (SC8830) DRAM starts at 0x80000000; place kernel above boot.img @ 0x80008000 and below SMEM @ 0x87800000 */
+#define MEM_END     0xC0000000u   /* 1 GiB (0x80000000..0xBFFFFFFF) */
+#define FB_BASE     0x9EEF4000u   /* SM-T113 bootloader framebuffer */
+#else
 #define PHYS_BASE   0x20000000u   /* 0x17300000 (jakaco, UEFI) killed the tablet under U-Boot before the first MiB was cleared: use plain DRAM, below the image at 0x30000800 */
 #define MEM_END     0x40000000u   /* 1 GiB */
 #define FB_BASE     0x17000000u
+#endif
 #define MB          0x100000u
 
 struct boot_video { u32 v_baseAddr, v_display, v_rowBytes, v_width, v_height, v_depth; };

@@ -1,0 +1,166 @@
+/*
+ * Samsung Galaxy Tab 3 Lite 7.0 VE (SM-T113, "goyavewifi"), Spreadtrum SC8830 / SC7730S.
+ *
+ * Apple-format device tree for xnu BOARD_CONFIG_SC8830.
+ * Addresses: arch/arm/mach-sc/include/mach/__hardware-sc8830.h and
+ *            arch/arm/boot/dts/sprd-scx35_goyavewifi_rev04.dts.
+ * Interrupts: GIC IDs = SPI + 32.
+ *
+ * Reserved memory carve-outs (not described to XNU):
+ *   0x87800000 - 0x87A3FFFF  SMEM
+ *   0x88000000 - 0x89BFFFFF  CPW modem
+ *   0x9EEF4000 - 0x9F5FBFFF  Bootloader framebuffer
+ *   0x9F5FC000 - 0x9FAFFFFF  ION
+ */
+
+#include "Skeleton.dtsi"
+
+/ {
+    compatible = "K93AP", "iPad2,1", "samsung,goyavewifi", "sprd,sc8830", "AppleARM";
+    model = "iPad2,1";
+    #address-cells = <1>;
+    #size-cells = <1>;
+    interrupt-parent = <&intc>;
+
+    /*
+     * Quad-core Cortex-A7 (SC8830); XNU boots uniprocessor on cpu0.
+     */
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        cpu0 {
+            device_type = "cpu";
+            compatible = "ARM,v7", "ARM,cortex-a7";
+            reg = <0>;
+            clock-frequency = <1300000000>;
+        };
+    };
+
+    arm-io {
+        device_type = "arm-io";
+        compatible = "arm-io,sc8830";
+        #address-cells = <1>;
+        #size-cells = <1>;
+
+        /* GIC-400 v2: distributor, CPU interface. */
+        intc: interrupt-controller {
+            compatible = "arm,cortex-a7-gic";
+            device_type = "interrupt-controller";
+            interrupt-controller;
+            reg = <0x12001000 0x1000 0x12002000 0x1000>;
+            #interrupt-cells = <1>;
+        };
+
+        /* ARM Generic Timer (26 MHz, non-secure physical PPI 30) + SPRD SYSCNT. */
+        timer0 {
+            compatible = "arm,armv7-timer";
+            device_type = "timer";
+            reg = <0x40230000 0x1000>;
+            clock-frequency = <26000000>;
+            AAPL,interrupts = <30>;
+        };
+
+        /* SPRD AP Timer 0. */
+        ap-timer0 {
+            compatible = "sprd,sc8830-timer";
+            reg = <0x40220000 0x1000>;
+            clock-frequency = <26000000>;
+            AAPL,interrupts = <150>;
+        };
+
+        /* UART1 (Spreadtrum serial console, ttyS1). */
+        uart1 {
+            compatible = "sprd,sc8830-uart";
+            device_type = "uart";
+            reg = <0x70100000 0x1000>;
+            baud-rate = <115200>;
+            AAPL,interrupts = <35>;
+        };
+
+        /* Digital GPIO: home key = GPIO 113, touch IRQ = GPIO 82. */
+        gpio0 {
+            device_type = "gpio";
+            compatible = "sprd,d-gpio-gpio";
+            reg = <0x40280000 0x1000>;
+            gpio-controller;
+            #gpio-cells = <2>;
+            AAPL,interrupts = <67>;
+            home-gpio = <113>;
+        };
+
+        /* Pin multiplexer. */
+        pinmux {
+            compatible = "sprd,sc8830-pinctrl";
+            reg = <0x402A0000 0x1000>;
+        };
+
+        /* SDHCI hosts: SDIO0 = microSD (SPI 57 -> GIC 89), eMMC = SDIO3 (SPI 60 -> GIC 92). */
+        sdhci0 {
+            compatible = "sprd,sc8830-sdhci";
+            device_type = "sdhci";
+            reg = <0x20300000 0x1000>;
+            AAPL,interrupts = <89>;
+            label = "microSD";
+        };
+
+        sdhci3 {
+            compatible = "sprd,sc8830-sdhci";
+            device_type = "sdhci";
+            reg = <0x20600000 0x1000>;
+            AAPL,interrupts = <92>;
+            non-removable;
+            label = "eMMC";
+        };
+
+        /* I2C1: Melfas MMS touchscreen at 0x48, IRQ GPIO 82. */
+        i2c1 {
+            compatible = "sprd,sc8830-i2c";
+            device_type = "i2c";
+            reg = <0x70600000 0x1000>;
+            AAPL,interrupts = <44>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+
+            touchscreen {
+                compatible = "melfas,mms_ts";
+                reg = <0x48>;
+                irq-gpio = <82>;
+                touch-width = <1024>;
+                touch-height = <600>;
+            };
+        };
+
+        /* USB OTG (DWC2 / MUSB, SPI 55 -> GIC 87). */
+        usb {
+            compatible = "sprd,sc8830-usb";
+            device_type = "usb";
+            reg = <0x20200000 0x1000>;
+            AAPL,interrupts = <87>;
+        };
+
+        /* Watchdog. */
+        watchdog {
+            compatible = "sprd,sc8830-wdt";
+            reg = <0x40290000 0x1000>;
+        };
+
+        /*
+         * Display: bootloader framebuffer, 1024x600.
+         * Reserved in goyavewifi DTS at 0x9EEF4000.
+         */
+        lcd-controller {
+            device_type = "lcd-controller";
+            compatible = "uefi,gop-framebuffer";
+            reg = <0x9EEF4000 0x300000>;
+            width = <1024>;
+            height = <600>;
+            row-bytes = <4096>;
+            depth = <32>;
+        };
+
+        lcd-panel {
+            device_type = "lcd-panel";
+            compatible = "lcd,generic";
+        };
+    };
+};

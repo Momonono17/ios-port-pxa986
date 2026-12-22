@@ -62,7 +62,7 @@ def find_assembler(explicit=None):
     return None
 
 
-def assemble(assembler, load_addr, outdir):
+def assemble(assembler, load_addr, outdir, target="t110"):
     """Assemble and link the blob; return the raw binary and its symbols.
 
     The link is done with the same tools the assembler came from, so a cross gcc
@@ -73,7 +73,8 @@ def assemble(assembler, load_addr, outdir):
     elf = os.path.join(outdir, "gdboot.elf")
     raw = os.path.join(outdir, "gdboot.bin")
 
-    as_cmd = assembler.split() + ["-mcpu=cortex-a9", "-mfloat-abi=soft",
+    mcpu = "-mcpu=cortex-a7" if target == "t113" else "-mcpu=cortex-a9"
+    as_cmd = assembler.split() + [mcpu, "-mfloat-abi=soft",
                                   "-o", obj, os.path.join(SRC, "start.S")]
     run(as_cmd)
 
@@ -85,7 +86,9 @@ def assemble(assembler, load_addr, outdir):
     cobj = os.path.join(outdir, "gdload.o")
     root = os.environ.get("GD_ROOT")        # e.g. GD_ROOT=disk0s2 boots the SD card
     defs = ['-DGD_ROOT="%s"' % root] if root else []
-    run([cc, "-c", "-Os", "-marm"] + defs + [ "-mcpu=cortex-a9", "-mfloat-abi=soft",
+    if target == "t113":
+        defs.append("-DTARGET_T113=1")
+    run([cc, "-c", "-Os", "-marm"] + defs + [ mcpu, "-mfloat-abi=soft",
          "-ffreestanding", "-fno-builtin", "-fno-pic", "-fno-stack-protector",
          "-fno-tree-loop-distribute-patterns", "-fno-unwind-tables",
          "-fno-asynchronous-unwind-tables", "-std=gnu99",
@@ -176,7 +179,7 @@ def check_kernel(data):
 DEFAULT_CMDLINE = "console=ttyS2,115200 rd=disk0s2 -v"
 
 
-def build(kernel_path, out_path, load_addr, assembler=None, keep=None, devicetree=None, ramdisk=None, cmdline=None):
+def build(kernel_path, out_path, load_addr, assembler=None, keep=None, devicetree=None, ramdisk=None, cmdline=None, target="t110"):
     with open(kernel_path, "rb") as f:
         kernel = f.read()
     entry = check_kernel(kernel)
@@ -190,7 +193,7 @@ def build(kernel_path, out_path, load_addr, assembler=None, keep=None, devicetre
 
     workdir = keep or os.path.join(os.path.dirname(os.path.abspath(out_path)) or ".",
                                    "gdboot-work")
-    blob, syms = assemble(asm, load_addr, workdir)
+    blob, syms = assemble(asm, load_addr, workdir, target=target)
 
     # The payload starts where the blob ends, and that is written into the
     # offset word here rather than computed by the code at run time: the file then
@@ -242,10 +245,18 @@ def build(kernel_path, out_path, load_addr, assembler=None, keep=None, devicetre
     # address in the header is the loader's link address.
     sys.path.insert(0, HERE)
     import make_bootimg
+    extra = {}
+    if target == "t113":
+        extra = {
+            "ramdisk_addr": make_bootimg.T113_RAMDISK_ADDR,
+            "second_addr": make_bootimg.T113_SECOND_ADDR,
+            "tags_addr": make_bootimg.T113_TAGS_ADDR,
+        }
     img = make_bootimg.build(image, b"", b"",
                              cmdline=cmdline or DEFAULT_CMDLINE,
                              name="gdboot",
-                             kernel_addr=int(load_addr, 0))
+                             kernel_addr=int(load_addr, 0),
+                             **extra)
     with open(out_path, "wb") as f:
         f.write(img)
 
@@ -262,14 +273,16 @@ def main(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--kernel", required=True, help="Mach-O armv7 kernel to boot")
     ap.add_argument("--out", required=True, help="boot.img to write")
-    ap.add_argument("--load-addr", default="0x30000800",
-                    help="where the bootloader loads the image (U-Boot: 0x30000800, "
-                         "S-Boot: 0x10008000)")
+    ap.add_argument("--target", choices=("t110", "t113"), default="t110",
+                    help="target tablet: t110 (goyawifi PXA986) or t113 (goyavewifi SC8830)")
+    ap.add_argument("--load-addr", default=None,
+                    help="where the bootloader loads the image (T110 U-Boot: 0x30000800, "
+                         "T110 S-Boot: 0x10008000, T113: 0x80008000)")
     ap.add_argument("--as", dest="assembler", default=None,
                     help="ARM assembler to use (default: arm-none-eabi-as if found)")
     ap.add_argument("--devicetree", default=None,
                     help="Apple-format device tree (.bin) to hand to the kernel, or a .dtsi "
-                         "(compiled with tools/mkdevicetree.py). Default: devicetree/goyawifi.dtsi")
+                         "(compiled with tools/mkdevicetree.py). Default: devicetree/goyawifi.dtsi (t110) or goyavewifi.dtsi (t113)")
     ap.add_argument("--ramdisk", default=None, help="ramdisk.dmg to hand to the kernel (rd=md0)")
     ap.add_argument("--cmdline", default=None,
                     help="kernel command line (default: %s)" % DEFAULT_CMDLINE)
@@ -277,10 +290,13 @@ def main(argv=None):
     ap.add_argument("--keep", default=None, help="directory for the intermediate files")
     args = ap.parse_args(argv)
 
+    load_addr = args.load_addr or ("0x80008000" if args.target == "t113" else "0x30000800")
+    default_dtsi = "goyavewifi.dtsi" if args.target == "t113" else "goyawifi.dtsi"
+
     try:
         dt = None
         if not args.no_devicetree:
-            dt = args.devicetree or os.path.join(os.path.dirname(HERE), "devicetree", "goyawifi.dtsi")
+            dt = args.devicetree or os.path.join(os.path.dirname(HERE), "devicetree", default_dtsi)
             if dt.endswith(".dtsi"):
                 sys.path.insert(0, HERE)
                 import mkdevicetree
@@ -289,8 +305,8 @@ def main(argv=None):
                 os.makedirs(os.path.dirname(binpath), exist_ok=True)
                 open(binpath, "wb").write(mkdevicetree.emit(root))
                 dt = binpath
-        build(args.kernel, args.out, args.load_addr, args.assembler, args.keep, dt,
-              args.ramdisk, args.cmdline)
+        build(args.kernel, args.out, load_addr, args.assembler, args.keep, dt,
+              args.ramdisk, args.cmdline, target=args.target)
     except SystemExit:
         raise
     return 0
