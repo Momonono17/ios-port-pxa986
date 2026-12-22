@@ -1,0 +1,30 @@
+diff --git a/xnu/osfmk/arm/model_dep.c b/xnu/osfmk/arm/model_dep.c
+index 66acebc..5047be6 100644
+--- a/xnu/osfmk/arm/model_dep.c
++++ b/xnu/osfmk/arm/model_dep.c
+@@ -872,6 +872,25 @@ void pxa_threads_dump_arm(void)
+ #endif
+ void mach_syscall_trace(arm_saved_state_t * state)
+ {
++    /* goya_mtrace: first N failing Mach traps of pid 1 (vm_allocate, mach_vm_map, ... fail with a
++     * kern_return_t, not an errno, so goya_sctrace never sees them). Default 16, 0 = off. */
++    {
++        static int mt_left = -2;
++        extern void *current_proc(void);
++        extern int proc_pid(void *);
++        int32_t mt = (int32_t)state->r[12];
++        if (mt < 0 && mt != -31 && mt != -32 && state->r[0] != 0) {
++            if (mt_left == -2) {
++                int n = 16;
++                PE_parse_boot_argn("goya_mtrace", &n, sizeof(n));
++                mt_left = n;
++            }
++            if (mt_left > 0 && proc_pid(current_proc()) == 1) {
++                mt_left--;
++                printf("MT#%d kr=%x a=%x,%x,%x,%x\n", -mt, state->r[0], state->r[1], state->r[2], state->r[3], state->r[4]);
++            }
++        }
++    }
+ #if BOARD_CONFIG_PXA988
+     {
+         int32_t t = (int32_t) state->r[12];
