@@ -42,11 +42,13 @@ if [ -z "$GOYA_TEST" ]; then
   case "$DEV" in
     "") say "warning: cannot read the device name, going on" ;;
     *[Gg]oya*|*[Tt]110*|*SM-T110*|*[Tt]ab*3*[Ll]ite*) ;;
-    *) die "this installer is for the SM-T110 (goyawifi), not '$DEV'" ;;
+    *) die "this installer is for the SM-T110 (goyawifi) or SM-T113 (goyave), not '$DEV'" ;;
   esac
   [ "$(cat /sys/block/mmcblk1/device/type 2>/dev/null)" = SD ] || die "mmcblk1 is not an SD card: insert the card"
   SD=/dev/block/mmcblk1; P1=${SD}p1; P2=${SD}p2
-  BOOT_DEV=/dev/block/platform/sdhci-pxav3.2/by-name/KERNEL
+  # KERNEL partition: sdhci-pxav3.2 on the T110 (Marvell), sprd-sdhci.3 on the T113 (Spreadtrum)
+  BOOT_DEV=$(ls /dev/block/platform/*/by-name/KERNEL 2>/dev/null | head -1)
+  [ -n "$BOOT_DEV" ] || BOOT_DEV=/dev/block/platform/sdhci-pxav3.2/by-name/KERNEL
   SECTORS=$(awk '$4=="mmcblk1"{print $3*2}' /proc/partitions)
 else
   SD=$GOYA_SD; P1=$GOYA_SD.p1; P2=$GOYA_SD.p2; BOOT_DEV=$GOYA_BOOT_DEV
