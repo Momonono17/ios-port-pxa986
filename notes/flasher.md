@@ -1,4 +1,4 @@
-# Flasher l'image sur la tablette (SM-T110)
+# Flasher l'image sur la tablette (SM-T110 / SM-T113)
 
 L'artefact `pe-pxa986-<sha>` du workflow GitHub contient `boot.img` (et
 `pe.bin`). **C'est `boot.img` qui s'installe**, sur la partition **Boot**.

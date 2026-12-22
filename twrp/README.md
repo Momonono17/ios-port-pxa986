@@ -1,4 +1,4 @@
-# TWRP avec support HFS+ / HFS pour la T110
+# TWRP avec support HFS+ / HFS pour la T110 et la T113
 
 TWRP officiel ne lit ni HFS ni HFS+. Or le root filesystem iOS est en **HFS+**.
 Sans ce support, la recovery ne peut ni vérifier la carte, ni sauvegarder le
