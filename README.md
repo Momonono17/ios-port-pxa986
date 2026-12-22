@@ -1,4 +1,4 @@
-# iOS 9 port to Marvell PXA986 (skeleton)
+# iOS 9 port to Marvell PXA986 — Samsung Galaxy Tab 3 Lite (SM-T110, SM-T113)
 
 Status: skeleton, plus a first version of the platform expert. Nothing boots yet:
 the platform expert has never been compiled (no ARM toolchain on the development
