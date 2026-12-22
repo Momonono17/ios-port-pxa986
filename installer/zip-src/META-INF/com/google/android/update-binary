@@ -15,7 +15,7 @@ OUTFD=${2:-1}
 ZIP=$3
 W=${GOYA_ZIPDIR:-/tmp/goya-installer}
 say() { echo "ui_print $*" >&"$OUTFD"; echo "ui_print" >&"$OUTFD"; [ -n "$GOYA_TEST" ] && echo "$*"; }
-die() { say "ERROR: $*"; exit 1; }
+die() { say "ERROR: $*"; say "device=$(getprop ro.product.device 2>/dev/null) sd=$(ls /sys/block 2>/dev/null | tr '\n' ' ')"; exit 1; }
 
 # Sizes are in sectors. Only p1 and p2 have a fixed size, because things that
 # cannot be resized were made for them: p1-empty.img.gz is a FAT32 image of
@@ -44,7 +44,15 @@ if [ -z "$GOYA_TEST" ]; then
     *[Gg]oya*|*[Tt]110*|*SM-T110*|*[Tt]ab*3*[Ll]ite*) ;;
     *) die "this installer is for the SM-T110 (goyawifi) or SM-T113 (goyave), not '$DEV'" ;;
   esac
-  [ "$(cat /sys/block/mmcblk1/device/type 2>/dev/null)" = SD ] || die "mmcblk1 is not an SD card: insert the card"
+  # The Marvell kernel says SD in /sys/.../type; the Spreadtrum one (T113) may not have that file at all.
+  # Refuse only when it says something else (MMC = eMMC); a missing file is fine if the block device is there.
+  SDTYPE=$(cat /sys/block/mmcblk1/device/type 2>/dev/null)
+  if [ -n "$SDTYPE" ]; then
+    [ "$SDTYPE" = SD ] || die "mmcblk1 is '$SDTYPE', not an SD card: insert the card"
+  else
+    [ -b /dev/block/mmcblk1 ] || [ -e /sys/block/mmcblk1 ] || die "no SD card found (no mmcblk1): insert the card"
+    say "warning: cannot read the card type, going on (mmcblk1 exists)"
+  fi
   SD=/dev/block/mmcblk1; P1=${SD}p1; P2=${SD}p2
   # KERNEL partition: sdhci-pxav3.2 on the T110 (Marvell), sprd-sdhci.3 on the T113 (Spreadtrum)
   BOOT_DEV=$(ls /dev/block/platform/*/by-name/KERNEL 2>/dev/null | head -1)
