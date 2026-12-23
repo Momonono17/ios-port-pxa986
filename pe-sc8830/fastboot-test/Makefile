@@ -1,7 +1,7 @@
 CROSS ?= arm-linux-gnueabi-
 CC = $(CROSS)gcc
 OBJCOPY = $(CROSS)objcopy
-CFLAGS = -mcpu=cortex-a9 -marm -ffreestanding -nostdlib -O2
+CFLAGS = -mcpu=cortex-a7 -marm -ffreestanding -nostdlib -O2
 all: boot-return.img
 start.o: start.S
 	$(CC) $(CFLAGS) -c start.S -o start.o
