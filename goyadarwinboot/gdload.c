@@ -47,8 +47,16 @@ static void copy(volatile u8 *d, const u8 *s, u32 n) { while (n--) *d++ = *s++; 
 
 /* A coloured bar on the framebuffer: stage n lights bar n. Seeing how many bars
  * are lit tells where a boot stopped, with no serial cable. */
+/* GD_QUIET: no progress bars. Only a RED bar (an error) is still drawn, because it is the one
+ * that says why the boot stopped. */
+#ifdef GD_QUIET
+#define GD_SHOW(colour) ((colour) == 0x00FF0000u)
+#else
+#define GD_SHOW(colour) 1
+#endif
 static void stage(int n, u32 colour)
 {
+    if (!GD_SHOW(colour)) return;
     volatile u32 *fb = (volatile u32 *)FB_BASE;
     for (u32 y = 40; y < 56; y++)
         for (u32 x = (u32)n * 40; x < (u32)n * 40 + 32; x++)
@@ -59,6 +67,7 @@ static void stage(int n, u32 colour)
  * If the tablet dies mid-way, the number of ticks is the address it died at. */
 static void tick(int row, u32 i, u32 colour)
 {
+    if (!GD_SHOW(colour)) return;
     volatile u32 *fb = (volatile u32 *)FB_BASE;
     for (u32 y = 70 + (u32)row * 16; y < 78 + (u32)row * 16; y++)
         for (u32 x = i * 12; x < i * 12 + 8; x++)

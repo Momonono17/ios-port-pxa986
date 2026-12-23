@@ -26,7 +26,7 @@ jobs:
       - name: boot.img (root on the SD card)
         run: |
           mkdir -p build/boot
-          GD_ROOT=disk0s2 python3 tools/goyadarwinboot.py \
+          GD_QUIET=1 GD_ROOT=disk0s2 python3 tools/goyadarwinboot.py \
             --kernel out/mach_kernel.release.pxa988 \
             --cmdline "console=ttyS2,115200 -v" \
             --out build/boot/boot.img --load-addr 0x30000800

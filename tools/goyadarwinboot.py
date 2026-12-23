@@ -85,6 +85,8 @@ def assemble(assembler, load_addr, outdir):
     cobj = os.path.join(outdir, "gdload.o")
     root = os.environ.get("GD_ROOT")        # e.g. GD_ROOT=disk0s2 boots the SD card
     defs = ['-DGD_ROOT="%s"' % root] if root else []
+    if os.environ.get("GD_QUIET"):          # GD_QUIET=1: no coloured progress bars (errors stay red)
+        defs.append("-DGD_QUIET")
     run([cc, "-c", "-Os", "-marm"] + defs + [ "-mcpu=cortex-a9", "-mfloat-abi=soft",
          "-ffreestanding", "-fno-builtin", "-fno-pic", "-fno-stack-protector",
          "-fno-tree-loop-distribute-patterns", "-fno-unwind-tables",
