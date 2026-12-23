@@ -1,0 +1,27 @@
+name: ios9-dyld
+
+# Extracts /usr/lib/dyld (a few MB) from the iOS 9 root so the crash addresses can be read.
+# The artifact holds Apple's code: keep it private.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  dyld:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the root
+        run: bash tools/ios9/make-rootfs.sh
+      - name: Extract dyld and libSystem pieces
+        run: |
+          mkdir -p dyld-out
+          cd build/ios9
+          ../../tools/hfsplus rootfs.hfs extract /usr/lib/dyld ../../dyld-out/dyld
+          ../../tools/hfsplus rootfs.hfs extract /sbin/launchd ../../dyld-out/launchd
+          ls -l ../../dyld-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dyld
+          path: dyld-out
+          retention-days: 3
