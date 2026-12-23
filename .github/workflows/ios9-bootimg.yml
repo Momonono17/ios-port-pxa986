@@ -1,0 +1,27 @@
+name: ios9-bootimg
+
+# Only boot.img (root on the SD card, rd=disk0s2, no coloured progress bars): about a minute.
+# For `fastboot boot boot.img` on the T110. Nothing is flashed.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  bootimg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi >/dev/null
+      - name: boot.img
+        run: |
+          mkdir -p build/boot
+          GD_QUIET=1 GD_ROOT=disk0s2 python3 tools/goyadarwinboot.py \
+            --kernel out/mach_kernel.release.pxa988 \
+            --cmdline "console=ttyS2,115200 -v" \
+            --out build/boot/boot.img --load-addr 0x30000800
+          ls -l build/boot/boot.img
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boot-img-quiet
+          path: build/boot/boot.img
