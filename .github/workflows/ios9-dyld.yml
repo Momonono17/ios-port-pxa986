@@ -17,9 +17,9 @@ jobs:
         run: |
           mkdir -p dyld-out
           cd build/ios9
-          ../../tools/hfsplus rootfs.hfs extract /usr/lib/dyld ../../dyld-out/dyld
-          ../../tools/hfsplus rootfs.hfs extract /sbin/launchd ../../dyld-out/launchd
-          ls -l ../../dyld-out
+          ./tools/hfsplus rootfs.hfs extract /usr/lib/dyld "$GITHUB_WORKSPACE/dyld-out"/dyld
+          ./tools/hfsplus rootfs.hfs extract /sbin/launchd "$GITHUB_WORKSPACE/dyld-out"/launchd
+          ls -l "$GITHUB_WORKSPACE/dyld-out"
       - uses: actions/upload-artifact@v4
         with:
           name: dyld
