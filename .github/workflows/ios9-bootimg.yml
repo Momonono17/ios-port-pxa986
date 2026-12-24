@@ -5,6 +5,11 @@ name: ios9-bootimg
 
 on:
   workflow_dispatch:
+    inputs:
+      extra_args:
+        description: 'Extra kernel boot-args, with a leading space (e.g. " ios7lab_vmabi=1")'
+        required: false
+        default: ' ios7lab_vmabi=1'
 
 jobs:
   bootimg:
@@ -16,7 +21,7 @@ jobs:
       - name: boot.img
         run: |
           mkdir -p build/boot
-          GD_QUIET=1 GD_ROOT=disk0s2 python3 tools/goyadarwinboot.py \
+          GD_EXTRA="${{ inputs.extra_args }}" GD_QUIET=1 GD_ROOT=disk0s2 python3 tools/goyadarwinboot.py \
             --kernel out/mach_kernel.release.pxa988 \
             --cmdline "console=ttyS2,115200 -v" \
             --out build/boot/boot.img --load-addr 0x30000800

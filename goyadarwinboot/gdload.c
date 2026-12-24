@@ -93,7 +93,10 @@ u32 gdload(const u8 *kernel, u32 size, u32 entry_virt, u32 *entry_phys)
 #ifndef GD_ROOT
 #define GD_ROOT "md0"            /* ramdisk; build with GD_ROOT=disk0s2 to boot the SD card */
 #endif
-    static const char line[] = "-v debug=0x14e rd=" GD_ROOT " cpus=1 serial=2";
+    #ifndef GD_EXTRA
+#define GD_EXTRA ""
+#endif
+static const char line[] = "-v debug=0x14e rd=" GD_ROOT " cpus=1 serial=2" GD_EXTRA;
 
     stage(0, GREEN);                                   /* loader C code runs */
     if (mh->magic != 0xFEEDFACEu || mh->cputype != 12) { stage(1, RED); return bad; }
