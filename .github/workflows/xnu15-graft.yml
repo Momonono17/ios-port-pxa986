@@ -1,0 +1,36 @@
+# Graft our ARM layer onto Apple's xnu-3248 (Darwin 15) and report what is left to port.
+name: xnu15-graft
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  graft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and patch xnu-hd2, fetch xnu-3248
+        run: |
+          set -eo pipefail
+          mkdir -p w && cd w
+          git clone -q https://github.com/Garysss123/xnu-hd2.git
+          git -C xnu-hd2 checkout -q 8137aa25
+          P=$GITHUB_WORKSPACE/tools/xnu/patches
+          for pf in xnu-hd2-linux-build xnu-hd2-pxa988 xnu-hd2-darwin15-syscalls xnu-hd2-bsd-init-trace xnu-hd2-darwin15-munge xnu-hd2-darwin15-numsysent xnu-hd2-trap-diag xnu-hd2-trap-recover xnu-hd2-trap-guards xnu-hd2-boot-replay xnu-hd2-boot-initmap xnu-hd2-mcache-diag xnu-hd2-maxcpus-min1 xnu-hd2-sdhc-diag xnu-hd2-sdhc-diag2 xnu-hd2-goya-power xnu-hd2-sctrace xnu-hd2-mtrace; do
+            git -C xnu-hd2 apply --ignore-whitespace --check $P/$pf.patch 2>/dev/null && git -C xnu-hd2 apply --ignore-whitespace $P/$pf.patch && echo "applied $pf"
+          done
+          bash $GITHUB_WORKSPACE/tools/xnu15/fetch.sh "$PWD"
+      - name: Graft
+        run: |
+          cd w
+          bash $GITHUB_WORKSPACE/tools/xnu15/graft.sh xnu-hd2/xnu xnu-3248 out/xnu15 | tee graft.log | tail -40
+          tar czf xnu15-tree.tgz -C out xnu15
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xnu15-graft
+          path: |
+            w/graft.log
+            w/out/graft-todo.txt
+            w/xnu15-tree.tgz
+          retention-days: 7
